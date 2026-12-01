@@ -85,8 +85,7 @@ test('first login snapshots the blank date, fills G and H, and awards CERT even 
   const events = progress.eventsFor(result.progress);
   assert.equal(events[0].type,'badge-earned');
   assert.equal(events[0].badge.name,'CERT-ified Awesome');
-  assert.equal(events.length,2);
-  assert.equal(events.at(-1).type,'rank-progress');
+  assert.equal(events.length,1);
 });
 test('repeat sign ins overwrite only H and never repeat the first login celebration', async () => {
   const app = activityFixture({ records:[raw({ 'First Login':'11/1/2026, 9:00:00 AM' })] });
@@ -190,12 +189,12 @@ test('multiple tiers crossed in one action animate each threshold before the rem
   assert.ok(event.stages.every(s => s.from >= 0 && s.to <= 100));
   assert.equal(event.stages.at(-1).target,20);
 });
-test('reporting celebrates badges and ends with the current rank summary; old awards and declines are ignored', () => {
+test('reporting celebrates badges without rank cards; old awards and declines are ignored', () => {
   const before = snapshot(raw({ 'First Login':'already',Explorer:'20','O.G.':'TRUE' }));
   const after = snapshot(raw({ 'First Login':'already',Explorer:'19','O.G.':'TRUE','First Watch':'TRUE' }));
   const events = progress.eventsFor({ before,after,action:'report' });
   assert.deepEqual(events.filter(e => e.badge).map(e => e.badge.name),['First Watch']);
-  assert.equal(events.at(-1).type,'rank-progress');
+  assert.equal(events.some(e => e.type.startsWith('rank')),false);
   assert.deepEqual(progress.eventsFor({ before,after:before }),[]);
   assert.deepEqual(progress.eventsFor({ before,after:{ ...after,profileId:'someone-else' } }),[]);
 });

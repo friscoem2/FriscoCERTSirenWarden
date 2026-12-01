@@ -39,6 +39,7 @@ function updateTestAdministrationUI(){
 }
 
 function closeVolunteerOverlays(){
+  if(typeof closeAppShortcut === 'function') closeAppShortcut(false);
   if(typeof cancelProfileCelebrations === 'function') cancelProfileCelebrations();
   if(typeof closeAppMenu === 'function') closeAppMenu(false);
   if(typeof closeTour === 'function') closeTour();

@@ -2,11 +2,11 @@
 
 ## What volunteers see
 
-After a first login, successful signup or report, the site compares fresh snapshots of the volunteer's Profiles statistics from before and after the action. Each changed badge gets its own card in the Badges tab order, including newly earned individual awards, tier achievements and partial progress. A final card shows the current rank, a promotion when earned, and progress toward the next rank.
+After a first login, successful signup or report, the site compares fresh snapshots of the volunteer's Profiles statistics from before and after the action. Each changed badge gets its own card in the Badges tab order, including newly earned individual awards, tier achievements and partial progress. Only siren signups include a final rank card with a promotion when earned and progress toward the next rank. Logins and reports show badge cards only.
 
 **Next** advances through the moments, and the final card returns to the map. Volunteers can skip the sequence. The cards show the existing badge or rank emoji, the achievement name, criteria, counts and an animated progress ring. A tier jump fills each crossed threshold before showing progress toward the next tier. New awards and rank promotions add a brief confetti celebration. Reduced motion settings remove confetti and motion.
 
-Rank goals and badge tiers come from the spreadsheet. Rank progress uses the same total-signups goal as the profile. Badge progress measures progress between the current and next tier. Reporting ends with the current rank summary when it earns badge progress; it does not claim that reporting added a signup.
+Rank goals and badge tiers come from the spreadsheet. Rank progress uses the same total-signups goal as the profile. Badge progress measures progress between the current and next tier. Rank changes and progress are displayed only after siren signups, including when a login or report snapshot happens to contain a changed rank.
 
 The first successful volunteer login fills the blank First Login cell and celebrates **CERT-ified Awesome**, including for existing members whose badge column was already TRUE before login tracking was added. Repeated logins preserve the first date and do not repeat the welcome award. A previously locked welcome badge is activated on that first recorded login.
 

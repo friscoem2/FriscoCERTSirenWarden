@@ -6,7 +6,15 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Frisco Tornado Siren Volunteer Map</title>
-  <link rel="icon" type="image/png" href="https://drive.google.com/thumbnail?id=16Lg4zmmXXKSeqZXpguuJMuZVAh3Xu9dv&sz=w64">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32.png">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#1e5238">
+  <meta name="apple-mobile-web-app-title" content="Siren Map">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <script src="/assets/js/install-context.js"></script>
+  <script src="/assets/js/13-app-shortcut.js"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
@@ -23,6 +31,7 @@
   <link rel="stylesheet" href="assets/css/10-native-forms.css">
   <link rel="stylesheet" href="assets/css/11-test-administration.css">
   <link rel="stylesheet" href="assets/css/12-achievement-celebrations.css">
+  <link rel="stylesheet" href="assets/css/13-app-shortcut.css">
 </head>
 <body>
 <div id="app" inert>
@@ -33,7 +42,7 @@
       <span></span><span></span><span></span>
     </button>
     <img id="header-logo"
-      src="https://drive.google.com/thumbnail?id=16Lg4zmmXXKSeqZXpguuJMuZVAh3Xu9dv&sz=w200"
+      src="/assets/images/cert-logo.png"
       alt="Frisco CERT Logo" onerror="this.style.display='none'">
     <div id="header-text">
       <h1>Frisco Outdoor Warning Siren Map</h1>
@@ -88,7 +97,7 @@
 
 <!-- SCHEDULED TEST CANCELLATION -->
 <div id="kill-screen" tabindex="-1" role="region" aria-labelledby="cancellation-screen-title">
-  <img class="kill-logo" src="https://drive.google.com/thumbnail?id=16Lg4zmmXXKSeqZXpguuJMuZVAh3Xu9dv&sz=w200" alt="Frisco CERT Logo" onerror="this.style.display='none'">
+  <img class="kill-logo" src="/assets/images/cert-logo.png" alt="Frisco CERT Logo" onerror="this.style.display='none'">
   <h2 class="kill-title" id="cancellation-screen-title">Testing Canceled</h2>
   <div class="kill-accent"></div>
   <p class="kill-msg" id="cancellation-screen-message">The scheduled siren test has been canceled. Please stay home and check back for the next scheduled test.</p>
@@ -102,7 +111,7 @@
 <!-- LOGIN SCREEN -->
 <div id="login-screen">
   <div class="login-card">
-    <img class="login-logo" src="https://drive.google.com/thumbnail?id=16Lg4zmmXXKSeqZXpguuJMuZVAh3Xu9dv&sz=w200" alt="CERT Logo">
+    <img class="login-logo" src="/assets/images/cert-logo.png" alt="CERT Logo">
     <div class="login-title">Frisco CERT<br>Siren Map</div>
     <div class="login-subtitle">Authorized Personnel Only</div>
     <div class="login-accent-bar"></div>
@@ -150,7 +159,7 @@
   <aside id="app-menu-panel" role="dialog" aria-modal="true" aria-label="Account and navigation menu">
     <div class="app-menu-topbar">
       <div class="app-menu-brand">
-        <img src="https://drive.google.com/thumbnail?id=16Lg4zmmXXKSeqZXpguuJMuZVAh3Xu9dv&sz=w120" alt="Frisco CERT Logo" onerror="this.style.display='none'">
+        <img src="/assets/images/cert-logo.png" alt="Frisco CERT Logo" onerror="this.style.display='none'">
         <span>Frisco CERT</span>
       </div>
       <button class="app-menu-close" type="button" onclick="closeAppMenu()" aria-label="Close menu">✕</button>
@@ -167,6 +176,7 @@
     </button>
 
     <nav class="app-menu-nav" aria-label="App navigation">
+      <button id="app-shortcut-button" class="app-menu-item" type="button" onclick="runAppMenuAction(openAppShortcut)" hidden><span aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M9 11h6m-3-3v6m-2 5h4"/></svg></span><span>Create App Shortcut</span></button>
       <button id="admin-test-button" class="app-menu-item" type="button" onclick="runAppMenuAction(openTestAdministration)" hidden><span aria-hidden="true">&#9881;</span><span id="admin-test-menu-label">Cancel Scheduled Test</span></button>
       <button id="fab-lb" class="app-menu-item" type="button" onclick="runAppMenuAction(openLeaderboard)"><span>🏆</span><span>Leaderboard</span></button>
       <button id="fab-legend" class="app-menu-item" type="button" onclick="runAppMenuAction(toggleLegend)"><span>🗺️</span><span>Map Legend</span></button>
@@ -181,6 +191,22 @@
       <button id="app-logout-button" type="button" onclick="logout()">Log Out</button>
     </div>
   </aside>
+</div>
+
+<!-- APP SHORTCUT HELP: opened only from the menu -->
+<div id="app-shortcut-backdrop" hidden aria-hidden="true" onclick="if(event.target === this) closeAppShortcut()">
+  <section class="app-shortcut-panel" role="dialog" aria-modal="true" aria-labelledby="app-shortcut-title" aria-describedby="app-shortcut-intro">
+    <header class="app-shortcut-header">
+      <img src="/assets/images/cert-logo.png" alt="Frisco CERT" width="90" height="52">
+      <button id="app-shortcut-close" type="button" onclick="closeAppShortcut()" aria-label="Close shortcut instructions">&#215;</button>
+    </header>
+    <p id="app-shortcut-device" class="app-shortcut-device"></p>
+    <h2 id="app-shortcut-title">Create App Shortcut</h2>
+    <p id="app-shortcut-intro">Keep the Siren Map one tap away on your Home Screen.</p>
+    <div id="app-shortcut-instructions"></div>
+    <p id="app-shortcut-status" role="status" aria-live="polite"></p>
+    <button class="app-shortcut-done" type="button" onclick="closeAppShortcut()">Done</button>
+  </section>
 </div>
 
 <!-- VOLUNTEER ACHIEVEMENTS -->

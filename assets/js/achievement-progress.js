@@ -60,7 +60,7 @@
       }
     }
     const rankUp = before.rankName !== after.rankName && number(after.totalSignups) >= number(before.totalSignups);
-    if(number(after.totalSignups) > number(before.totalSignups) || rankUp || events.length){
+    if(transition.action === 'signup' && (number(after.totalSignups) > number(before.totalSignups) || rankUp || events.length)){
       const start = rankProgress(before),end = rankProgress(after);
       const stages = [];
       if(rankUp && start.target && end.value >= start.target) stages.push({

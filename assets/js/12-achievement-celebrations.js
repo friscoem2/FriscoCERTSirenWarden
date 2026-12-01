@@ -21,7 +21,7 @@
   }
   function openPanel(){
     previousFocus = document.activeElement;
-    const roots = ['app','native-form-modal','app-menu-backdrop','tour-backdrop','member-profile-panel','leaderboard-panel','weather-panel','test-admin-backdrop'];
+    const roots = ['app','native-form-modal','app-menu-backdrop','tour-backdrop','member-profile-panel','leaderboard-panel','weather-panel','test-admin-backdrop','app-shortcut-backdrop'];
     savedInert = roots.map(id => { const node = get(id); if(!node) return null; const previous = node.inert; node.inert = true; return [node,previous]; }).filter(Boolean);
     get('achievement-backdrop').hidden = false;
     get('achievement-backdrop').setAttribute('aria-hidden','false');

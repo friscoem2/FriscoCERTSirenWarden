@@ -20,6 +20,7 @@ function getProfileField(profile, ...names) {
 }
 
 function updateLoggedInUserUI(profile) {
+  if(typeof refreshAppShortcutMenu === 'function') refreshAppShortcutMenu();
   const firstName = getProfileField(profile, 'FirstName', 'First Name') || 'Volunteer';
   const lastName = getProfileField(profile, 'LastName', 'Last Name');
   const username = getProfileField(profile, 'Username');
@@ -58,6 +59,7 @@ function updateMemberProfileMenuSummary(profile) {
 }
 
 function clearLoggedInUserUI() {
+  if(typeof refreshAppShortcutMenu === 'function') refreshAppShortcutMenu();
   const greeting = document.getElementById('header-greeting');
   const hello = document.getElementById('app-user-hello');
   const name = document.getElementById('app-user-name');

@@ -16,7 +16,7 @@ The open page updates at noon and 12:05 PM, and checks for a changed period when
 
 ## Verification
 
-`npm test` runs 103 automated tests, including 20 weekly scheduling tests, 10 orientation and location tests, 21 administrator and cancellation tests, and 33 profile activity and achievement tests. These cover exact boundaries, winter and summer Central time, daylight saving transitions, other device timezones, current period reservations, stale spreadsheet flags, direct early report requests, observation date matching, late reports, expired assignments, duplicate signup requests, stale forms, popup button states, reminders, open-page rollover, API integration, orientation navigation and practice, keyboard access, location tracking, administrator login and cancellation permissions.
+`npm test` runs 140 automated tests, including 20 weekly scheduling tests, 10 orientation and location tests, 21 administrator and cancellation tests, and 33 profile activity and achievement tests. These cover exact boundaries, winter and summer Central time, daylight saving transitions, other device timezones, current period reservations, stale spreadsheet flags, direct early report requests, observation date matching, late reports, expired assignments, duplicate signup requests, stale forms, popup button states, reminders, open-page rollover, API integration, orientation navigation and practice, keyboard access, location tracking, administrator login and cancellation permissions.
 
 The scheduled test cancellation flag takes priority over volunteer access to these weekly features. It stays in effect until an administrator restores testing. See [ADMIN_SETUP.md](ADMIN_SETUP.md) for configuration and operation.
 
@@ -29,3 +29,5 @@ The orientation now follows the current website through seven short steps: welco
 Locate Me is now an icon button at the bottom of the map control stack, replacing the manual filter control. It has waiting and active states, preserves its navigation arrow, and toggles location display off on a second tap. Location permission remains controlled by the browser. The menu no longer contains Locate Me. The manual filter panel has been removed; automatic assignment focus and the menu's Report View remain available.
 
 Signup and report successes now include sequential achievement celebrations using before and after Profiles snapshots. See [GAMIFICATION.md](GAMIFICATION.md) for login activity, new profile creation and celebration behavior.
+
+The project also includes 37 app shortcut and branding checks. The Create App Shortcut menu guide and real phone verification checklist are documented in [APP_SHORTCUT.md](APP_SHORTCUT.md). Rank animations appear only after siren signups.
