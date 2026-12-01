@@ -54,7 +54,7 @@ module.exports = async function handler(req, res) {
     }
 
     const canonicalUsername = profile.Username || username;
-    const session = createSessionToken(canonicalUsername, { authProvider });
+    const session = createSessionToken(canonicalUsername, { authProvider, orientationStep:0 });
     res.setHeader('Set-Cookie', makeSessionCookie(session.token));
 
     return res.status(200).json({
@@ -62,7 +62,9 @@ module.exports = async function handler(req, res) {
       username: canonicalUsername,
       expiresAt: session.expiresAt,
       profile,
-      progress: activity?.firstLogin ? activity.progress : null,
+      progress: null,
+      orientationRequired: activity?.orientationRequired === true,
+      orientationStep:0,
       isAdmin: isAdminProfile(profile),
       cancellation: await readTestCancellationSafely(),
     });

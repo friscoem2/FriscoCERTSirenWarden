@@ -14,6 +14,28 @@ function activityDateLabel(value, days){
   return `${age === 0 ? 'Today' : `${age} ${age === 1 ? 'day' : 'days'} ago`} (${CertTestPeriod.displayDate(date)})`;
 }
 
+function conciseTestDate(value){
+  let date = CertTestPeriod.parseDate(value);
+  if(!date){
+    const parts = String(value || '').match(/^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})/);
+    const month = parts ? ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(parts[1].slice(0,3).toLowerCase())+1 : 0;
+    if(month) date = CertTestPeriod.parseDate(parts[3]+'-'+String(month).padStart(2,'0')+'-'+parts[2].padStart(2,'0'));
+  }
+  if(!date) return 'Not recorded';
+  return new Intl.DateTimeFormat('en-US',{ timeZone:'America/Chicago',month:'short',day:'numeric',year:'numeric' }).format(new Date(date+'T18:00:00Z'))+' · Noon Central';
+}
+
+function reportCountdown(testAt,now = assignmentNow()){
+  const seconds = Math.max(0,Math.ceil((Number(testAt)-now)/1000));
+  return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n => String(n).padStart(2,'0')).join(':');
+}
+
+function syncReportCountdowns(){
+  document.querySelectorAll('[data-report-countdown]').forEach(button => {
+    button.textContent = 'Reporting opens in '+reportCountdown(button.dataset.reportCountdown);
+  });
+}
+
 function buildPopup(siren, color){
   const sLow   = (siren.status||'').toLowerCase();
   const assignedId = typeof currentAssignedSirenId === 'function' ? currentAssignedSirenId() : '';
@@ -46,16 +68,14 @@ function buildPopup(siren, color){
   let h=`
   <div style="display:flex;flex-direction:column;height:100%;min-height:0;">
     <div class="popup-header">
-      <div class="popup-siren-id">Siren #${esc(siren.id)}</div>
+      <div class="popup-heading-row"><div class="popup-siren-id">Siren #${esc(siren.id)}</div><span class="popup-badge ${badgeCls}">${esc(siren.status)}</span></div>
       <div class="popup-title">${esc(siren.friendlyName)}</div>
     </div>
     <div class="popup-body">
       <div class="popup-inner">
         <div class="popup-info">
-          <div class="popup-row"><span class="popup-label">System</span><span class="popup-value">${esc(siren.systemName)}</span></div>
-          <div class="popup-row"><span class="popup-label">Status</span><span class="popup-value"><span class="popup-badge ${badgeCls}">${esc(siren.status)}</span></span></div>
-          <div class="popup-row"><span class="popup-label">Last Tested</span><span class="popup-value">${esc(siren.lastTested)}</span></div>
-          <div class="popup-row"><span class="popup-label">Next Test</span><span class="popup-value">${esc(CertTestPeriod.displayDate(periodState.schedule.signupTestDate))} at noon Central</span></div>
+          <div class="popup-row"><span class="popup-label">Last Tested</span><span class="popup-value">${esc(conciseTestDate(siren.lastTested))}</span></div>
+          <div class="popup-row"><span class="popup-label">Next Test</span><span class="popup-value">${esc(conciseTestDate(CertTestPeriod.centralDate(periodState.schedule.nextTestAt)))}</span></div>
           <div class="popup-row"><span class="popup-label">Coordinates</span><span class="popup-value">${Number(siren.lat).toFixed(5)}, ${Number(siren.lng).toFixed(5)}</span></div>
         </div>
         ${photoHtml}
@@ -74,15 +94,22 @@ function buildPopup(siren, color){
     const masked = maskEmail(siren.currentSignup);
     const reportName = inlineArg(siren.friendlyName);
     h+=`<div class="assigned-chip">✅ <span>${isMyAssignment ? 'Your Assignment' : `Assigned: <strong>${esc(masked)}</strong>`}</span></div>
-        <div class="popup-row"><span class="popup-label">Last Sign Up</span><span class="popup-value">${esc(activityDateLabel(siren.lastSignUpDate, siren.daysSinceSignup))}</span></div>`;
+        ${isMyAssignment ? '' : `<div class="popup-row"><span class="popup-label">Last Sign Up</span><span class="popup-value">${esc(activityDateLabel(siren.lastSignUpDate, siren.daysSinceSignup))}</span></div>`}`;
     if(isMyAssignment){
       const assignment = periodState.activeAssignment;
       const reportReady = typeof canCurrentUserReport === 'function' && canCurrentUserReport(siren);
-      h+=`<div class="popup-row"><span class="popup-label">Your Test</span><span class="popup-value">${esc(CertTestPeriod.displayDate(assignment?.testDate))} at noon Central</span></div>`;
-      h+=`<button class="popup-btn popup-btn-report" ${reportReady ? `onclick="openReportForm('${inlineArg(siren.id)}','${reportName}')"` : 'disabled aria-disabled="true"'}>Report on This Siren</button>`;
-      if(!reportReady) h+=`<div class="popup-report-note">${assignment?.reportSubmitted ? 'Report received. The next signup period opens Wednesday at 12:05 PM Central.' : 'Reporting opens at noon Central on your assigned test date.'}</div>`;
+      h+=`<div class="popup-row"><span class="popup-label">Your Test</span><span class="popup-value">${esc(conciseTestDate(assignment?.testDate))}</span></div>`;
+      const countingDown = !reportReady && !assignment?.reportSubmitted && assignment?.testAt > periodState.now;
+      h+=`<button ${countingDown ? `data-report-countdown="${Number(assignment.testAt)}"` : ''} class="popup-btn popup-btn-report" ${reportReady ? `onclick="openReportForm('${inlineArg(siren.id)}','${reportName}')"` : 'disabled aria-disabled="true"'}>${reportReady ? 'Report on This Siren' : countingDown ? 'Reporting opens in '+reportCountdown(assignment.testAt) : assignment?.reportSubmitted ? 'Report received' : 'Reporting unavailable'}</button>`;
+      if(assignment?.reportSubmitted) h+=`<div class="popup-report-note">The next signup period opens Wednesday at 12:05 PM Central.</div>`;
     } else {
       h+=`<div class="popup-report-note">🔒 Reporting is available to the assigned volunteer.</div>`;
+    }
+  }
+  if(window.currentUserIsAdmin && siren.assignees?.length){
+    h+='<hr class="popup-divider"><div class="popup-section-title">Assigned volunteers</div>';
+    for(const person of siren.assignees){
+      h+=`<div class="popup-admin-assignee"><strong>${esc(person.name || person.username || person.email)}</strong><span>${esc(person.username)}${person.email ? ' · '+esc(person.email) : ''}</span><span>${esc(conciseTestDate(person.testDate))}${person.reportPending ? ' · Report due' : ''}</span></div>`;
     }
   }
   if(siren.description && siren.description!=='N/A'){

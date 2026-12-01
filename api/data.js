@@ -5,7 +5,7 @@ const {
   clearSessionCookie,
 } = require('../lib/session-token');
 const { requireEnv, fetchWholeSheetByTitle } = require('../lib/google-sheets');
-const { resolveSessionProfile } = require('../lib/admin-auth');
+const { resolveSessionProfile, isAdminProfile } = require('../lib/admin-auth');
 const { allowScheduledTestAccess } = require('../lib/scheduled-testing');
 const { getAssignmentStatus, buildAssignmentStatus, buildSirenAvailability, loadAssignmentData } = require('../lib/assignment-status');
 
@@ -54,7 +54,7 @@ module.exports = async function handler(req, res) {
       const data = await loadAssignmentData();
       const now = Date.now();
       return res.status(200).json({
-        ...buildSirenAvailability(data.sirenRows, data.signupRows, now),
+        ...buildSirenAvailability(data.sirenRows, data.signupRows, now, { includeAssignees:isAdminProfile(profile),reportRows:data.reportRows }),
         assignmentStatus: buildAssignmentStatus(profile, data, now),
       });
     }

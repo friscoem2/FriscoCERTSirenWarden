@@ -19,6 +19,7 @@ let sessionExpiresAt = 0;
 let sessionExpiryTimer = null;
 let appHasLoaded = false;
 window.currentUserIsAdmin = false;
+window.orientationRequired = false;
 
 function readLoginStorage(key){
   try {
@@ -291,6 +292,8 @@ function completeLogin(data){
   sessionExpiresAt = Number(data.expiresAt || 0);
   window.currentUserProfile = currentUserProfile;
   window.currentUserIsAdmin = data.isAdmin === true;
+  window.orientationRequired = data.orientationRequired === true;
+  window.orientationStep = Number(data.orientationStep || 0);
   if (typeof updateLoggedInUserUI === 'function') updateLoggedInUserUI(currentUserProfile);
 
   document.getElementById('login-screen').classList.add('hidden');
@@ -325,6 +328,7 @@ function expireLocalSession(message = 'Your 30-minute session has expired. Pleas
   currentUserProfile = null;
   window.currentUserProfile = null;
   window.currentUserIsAdmin = false;
+  window.orientationRequired = false;
   if(typeof resetTestAdministration === 'function') resetTestAdministration();
   if (typeof clearAssignedReportMode === 'function') clearAssignedReportMode();
   if (typeof clearLoggedInUserUI === 'function') clearLoggedInUserUI();
@@ -422,6 +426,7 @@ function rowsToSirens(rows, availability = {}){
     currentSignup:  r[17] ||'',
     reservedTestDate: availability[r[0]]?.testDate || '',
     lastSignupAt: availability[r[0]]?.lastSignupAt || 0,
+    assignees: availability[r[0]]?.assignees || [],
   }));
 }
 

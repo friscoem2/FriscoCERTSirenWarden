@@ -205,3 +205,83 @@ test('Report View remains usable after manual filter controls are removed', () =
   app.ctx.toggleReportView();
   app.ctx.toggleReportView();
 });
+
+function mandatoryTour({ fail = false,step = 0 } = {}){
+  const app=tour(),calls=[],awards=[];
+  app.ctx.window=app.ctx;
+  app.ctx.currentUserProfile={ Username:'VolunteerA' };
+  app.ctx.orientationRequired=true;
+  app.ctx.applyScheduledTestAccess=() => { calls.push('unlock'); };
+  app.ctx.queueProfileCelebrations=progress => {
+    assert.equal(app.element('tour-backdrop').classList.contains('open'),false);
+    awards.push(progress);
+  };
+  app.ctx.fetch=async (url,options) => {
+    assert.equal(url,'/api/orientation');
+    const value=JSON.parse(options.body).step;
+    calls.push(value);
+    return { ok:!fail,status:fail ? 503:200,json:async () => fail ? { error:{ message:'Please retry saving.' } } : { orientationRequired:value !== 7,orientationStep:value,progress:value === 7 ? { id:'welcome' }:null } };
+  };
+  app.ctx.openTour({ required:true,step });
+  return { ...app,calls,awards };
+}
+test('required orientation cannot close, skip ahead or unlock before both practice examples and all lessons',async () => {
+  const app=mandatoryTour();
+  assert.equal(app.element('tour-close').hidden,true);
+  assert.equal(app.element('app').inert,true);
+  app.ctx.closeTour();
+  app.ctx.tourBgClose({ target:app.element('tour-backdrop') });
+  app.document.handlers.keydown[0]({ key:'Escape',preventDefault(){} });
+  app.ctx.tourGoTo(6);
+  assert.equal(app.element('tour-step-label').textContent,'Step 1 of 7');
+  assert.equal(app.element('tour-backdrop').classList.contains('open'),true);
+  await app.ctx.tourNext(); await app.ctx.tourNext();
+  await app.ctx.tourNext();
+  assert.match(app.element('tour-save-message').textContent,/Try the example signup/);
+  assert.deepEqual(app.calls,[1,2]);
+  app.ctx.tourPracticeReservation(); await app.ctx.tourNext(); await app.ctx.tourNext();
+  await app.ctx.tourNext();
+  assert.match(app.element('tour-save-message').textContent,/Finish the two step practice report/);
+  app.ctx.tourPracticeField('heard','Yes'); app.ctx.tourPracticeNext();
+  app.ctx.tourPracticeField('damage','No'); app.ctx.tourFinishPractice();
+  await app.ctx.tourNext(); await app.ctx.tourNext();
+  assert.equal(app.awards.length,0);
+  assert.equal(app.element('tour-next').textContent,'Complete orientation');
+  await app.ctx.tourNext();
+  assert.deepEqual(app.calls,[1,2,3,4,5,6,7,'unlock']);
+  assert.equal(app.ctx.orientationRequired,false);
+  assert.equal(app.awards.length,1);
+});
+test('failed orientation saves keep the lesson open and cannot trigger welcome animation',async () => {
+  const app=mandatoryTour({ fail:true });
+  await app.ctx.tourNext();
+  assert.equal(app.element('tour-step-label').textContent,'Step 1 of 7');
+  assert.match(app.element('tour-save-message').textContent,/Please retry saving/);
+  assert.equal(app.element('tour-next').disabled,false);
+  assert.equal(app.ctx.orientationRequired,true);
+  assert.equal(app.awards.length,0);
+  app.ctx.closeTour();
+  assert.equal(app.element('tour-backdrop').classList.contains('open'),true);
+});
+test('required orientation resumes the signed lesson after refresh; session expiry can return to login',() => {
+  const app=mandatoryTour({ step:3 });
+  assert.equal(app.element('tour-step-label').textContent,'Step 4 of 7');
+  app.ctx.tourGoTo(6);
+  assert.equal(app.element('tour-step-label').textContent,'Step 4 of 7');
+  app.ctx.orientationRequired=false; app.ctx.closeTour();
+  assert.equal(app.element('tour-backdrop').classList.contains('open'),false);
+});
+test('updated lessons use real siren and form styling, headphones, and the countdown wording',() => {
+  const app=tour();
+  app.ctx.openTour();
+  app.ctx.tourGoTo(0);
+  assert.match(app.element('tour-body').innerHTML,/tour-journey-arrow/);
+  assert.match(app.element('tour-body').innerHTML,/Listen &amp; inspect/);
+  app.ctx.tourGoTo(2); assert.match(app.element('tour-body').innerHTML,/popup-header/);
+  app.ctx.tourGoTo(4); assert.match(app.element('tour-body').innerHTML,/native-form-header/);
+  assert.match(app.element('tour-body').innerHTML,/report-step-header/);
+  app.ctx.tourGoTo(3); assert.match(app.element('tour-body').innerHTML,/Reporting opens in 00:30:00/);
+  assert.match(app.element('tour-body').innerHTML,/counts down to noon Central/);
+  app.ctx.tourGoTo(5); assert.match(app.element('tour-body').innerHTML,/🎧/);
+  assert.match(read('index.html'),/All test times are at Noon, dependent on good weather/);
+});

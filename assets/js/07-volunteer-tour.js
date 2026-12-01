@@ -1,5 +1,10 @@
 /* A guided walkthrough. Practice controls only update this tour's local state. */
 let tourCurrentSlide = 0;
+let tourRequired = false;
+let tourAcknowledged = 0;
+let tourSaving = false;
+let tourPracticedSignup = false;
+let tourSavedInert = [];
 let tourReturnFocus = null;
 let tourExampleWindow = null;
 let tourPractice = null;
@@ -56,13 +61,15 @@ const TOUR_SLIDES = [
         <h3>A small commitment.<br>A helpful observation.</h3>
         <p>Choose one siren, listen during its Wednesday test, and let us know what you noticed. We will walk you through it.</p>
         <div class="tour-journey">
-          <span>${tourIcon('pin')}<strong>Choose</strong> a siren</span>
-          <span>${tourIcon('clock')}<strong>Listen</strong> at noon</span>
-          <span>${tourIcon('report')}<strong>Report</strong> what happened</span>
+          <div class="tour-journey-stop"><span class="tour-journey-icon">${tourIcon('pin')}</span><strong>Choose</strong><p>Reserve one siren</p></div>
+          <span class="tour-journey-arrow" aria-hidden="true">→</span>
+          <div class="tour-journey-stop"><span class="tour-journey-icon">${tourIcon('clock')}</span><strong>Listen &amp; inspect</strong><p>Listen at noon. Check the siren’s condition.</p></div>
+          <span class="tour-journey-arrow" aria-hidden="true">→</span>
+          <div class="tour-journey-stop"><span class="tour-journey-icon">${tourIcon('report')}</span><strong>Report</strong><p>Share what you noticed</p></div>
         </div>
       </div>
-      <div class="tour-callout"><strong>All test times are Central.</strong> The usual test is Wednesday at noon. Check the app before heading out in case testing has been canceled.</div>
-      <p class="tour-caption">About four minutes. You can skip between steps or close this guide anytime. Practice examples will not reserve sirens or send reports.</p>`,
+      <div class="tour-callout"><strong>All test times are at Noon, dependent on good weather.</strong> Tests are usually on Wednesdays, in Central time. Check the app before heading out in case testing has been canceled.</div>
+      <p class="tour-caption">About four minutes. ${tourRequired ? 'Complete all seven steps and the two practice examples to unlock the map and earn your CERT-ified Awesome badge.' : 'Explore any step or close this guide anytime.'} Practice examples will not reserve sirens or send reports.</p>`,
   },
   {
     title:'Find a place to help',
@@ -82,14 +89,19 @@ const TOUR_SLIDES = [
     title:'Reserve one siren',
     body:() => `
       <p class="tour-desc">On an available siren, choose <strong>Volunteer for This Siren</strong>, review the test date, confirm you plan to attend, and select <strong>Sign Up for This Siren</strong>.</p>
-      <div class="tour-example-card">
-        <div class="tour-example-header"><span>Example siren #12</span><span class="tour-practice-badge">Practice only</span></div>
-        <div class="tour-example-body">
-          <h3>Example location</h3>
-          <p>${tourDate(tourExample().testAt)} at noon Central</p>
-          <div class="tour-example-person">Your signed in name and email are filled in for you.</div>
-          <button id="tour-reserve-example" class="tour-action" type="button" onclick="tourPracticeReservation()">Try an example signup</button>
-          <p id="tour-reservation-result" class="tour-feedback" role="status" aria-live="polite" hidden></p>
+      <div class="tour-siren-demo">
+        <div class="popup-header"><div class="popup-heading-row"><span class="popup-siren-id">Siren #12</span><span class="popup-badge badge-online">Online</span></div><div class="popup-title">Example • Community Park</div></div>
+        <div class="popup-body">
+          <span class="tour-practice-badge">Practice only</span>
+          <div class="popup-row"><span class="popup-label">Last Tested</span><span class="popup-value">${tourDate(tourExample().testAt - 7*86400000)} · Noon Central</span></div>
+          <div class="popup-row"><span class="popup-label">Next Test</span><span class="popup-value">${tourDate(tourExample().testAt)} · Noon Central</span></div>
+          <div class="volunteer-urgency" style="background:#fef3c7;color:#92400e"><span class="urgency-dot" style="background:#f59e0b"></span>Needs Attention</div>
+          <div class="info-box"><div class="info-box-label">📍 Location Notes</div>Practice location: beside the park entrance.</div>
+          <div class="info-box"><div class="info-box-label">🚗 Parking / Access</div>Use the public lot. Observe from a safe, accessible spot.</div>
+        </div>
+        <div class="popup-footer">
+          <button id="tour-reserve-example" class="popup-btn popup-btn-green" type="button" onclick="tourPracticeReservation()" ${tourPracticedSignup ? 'disabled' : ''}>${tourPracticedSignup ? 'Example reserved' : 'Volunteer for This Siren'}</button>
+          <p id="tour-reservation-result" class="tour-feedback" role="status" aria-live="polite" ${tourPracticedSignup ? '' : 'hidden'}>${tourPracticedSignup ? 'Example reserved. No reservation was made here.' : ''}</p>
         </div>
       </div>
       <div class="tour-tip"><strong>One siren per test.</strong> After signup, the map focuses on your assigned siren. Its report button stays gray until that Wednesday at noon.</div>`,
@@ -109,8 +121,8 @@ const TOUR_SLIDES = [
           <button type="button" data-tour-timing="before" aria-pressed="${tourTimingSelection === 'before'}" onclick="tourPreviewTiming('before')">Before noon</button>
           <button type="button" data-tour-timing="noon" aria-pressed="${tourTimingSelection === 'noon'}" onclick="tourPreviewTiming('noon')">At noon</button>
         </div>
-        <button id="tour-report-preview" class="tour-action tour-action-blue" type="button" onclick="tourGoTo(4)" ${tourTimingSelection === 'before' ? 'disabled' : ''}>Report on This Siren</button>
-        <p id="tour-timing-detail" class="tour-caption">${tourTimingSelection === 'before' ? 'Your test has not started yet. The button becomes available at noon on your assigned Wednesday.' : 'The test has started. In this example, the button takes you to the practice report.'}</p>
+        <button id="tour-report-preview" class="tour-action tour-action-blue" type="button" onclick="tourRequired ? tourNext() : tourGoTo(4)" ${tourTimingSelection === 'before' ? 'disabled' : ''}>${tourTimingSelection === 'before' ? 'Reporting opens in 00:30:00' : 'Report on This Siren'}</button>
+        <p id="tour-timing-detail" class="tour-caption">${tourTimingSelection === 'before' ? 'The gray button counts down to noon Central on your assigned Wednesday. At 00:00:00 it becomes Report on This Siren.' : 'The test has started. In this example, the button takes you to the practice report.'}</p>
       </div>
       <p class="tour-caption">Please report soon after the test while the details are fresh. Finishing before 12:05 PM still means waiting until 12:05 PM for the next signup period.</p>`,
   },
@@ -118,10 +130,15 @@ const TOUR_SLIDES = [
     title:'Tell us what you noticed',
     body:() => `
       <p class="tour-desc">On your assigned siren, choose <strong>Report on This Siren</strong>. Your profile and assigned test date are already selected. The real form has two steps: what you heard, then any damage or site issues.</p>
-      <div class="tour-card tour-practice-card">
+      <div class="tour-report-demo">
+        <div class="native-form-header"><span class="native-form-heading-icon">📋</span><div class="native-form-heading-copy"><span class="native-form-kicker">Practice only • Siren observation</span><span class="native-form-title">Report Siren #12</span><span class="native-form-subtitle">Example Community Park</span></div></div>
+        <div class="tour-report-content">
         <div class="tour-card-heading"><span class="tour-eyebrow">Try a practice report</span><span class="tour-practice-badge">Nothing will be sent</span></div>
         <p class="tour-caption">Imagine the ${tourDate(tourExample().testAt)} noon test has just happened.</p>
+        <div class="native-form-card"><span class="native-form-card-label">Signed in volunteer • Example</span><div class="native-profile-summary"><span class="native-summary-icon">👤</span><span class="native-summary-copy"><span class="native-summary-primary">Example Volunteer</span><span class="native-summary-secondary">volunteer@example.test</span></span></div></div>
+        <div class="native-form-card"><span class="native-form-card-label">Selected warning siren</span><div class="native-siren-summary"><span class="native-summary-icon">🚨</span><span class="native-summary-copy"><span class="native-summary-primary">Siren #12 • Community Park</span><span class="native-summary-secondary">Practice assignment • No report will be sent</span></span></div></div>
         <div id="tour-practice-host">${tourPracticeMarkup()}</div>
+        </div>
       </div>
       <div class="tour-tip"><strong>No sound? Not sure?</strong> Both <strong>No</strong> and <strong>Unsure</strong> are useful observations. On the real form, submit your report and look for the <strong>Report Submitted</strong> confirmation.</div>`,
   },
@@ -132,7 +149,7 @@ const TOUR_SLIDES = [
       <div class="tour-tool-grid">
         <div class="tour-tool-card"><span class="tour-tool-icon">${tourIcon('location')}</span><div><strong>Locate Me</strong><p>Tap the location arrow at the bottom of the map controls. Allow location access to show your position. Tap again to turn it off.</p></div></div>
         <div class="tour-tool-card"><span class="tour-tool-icon">${tourIcon('weather')}</span><div><strong>Weather and radar</strong><p>Check the forecast from the menu. The radar control on the map opens radar and playback options.</p></div></div>
-        <div class="tour-tool-card"><span class="tour-tool-icon">${tourIcon('coverage')}</span><div><strong>Coverage circles</strong><p>A rough one mile visual guide, not a guarantee of what you will hear. Turn coverage mode off to open siren popups.</p></div></div>
+        <div class="tour-tool-card"><span class="tour-tool-icon">🎧</span><div><strong>Coverage circles</strong><p>A rough one mile visual guide, not a guarantee of what you will hear. Turn coverage mode off to open siren popups.</p></div></div>
         <div class="tour-tool-card"><span class="tour-tool-icon">${tourIcon('menu')}</span><div><strong>Your menu</strong><p>Tap your name for your profile, activity and badges. The menu also has the map legend, leaderboard, Report View and Suggestion Box.</p></div></div>
       </div>
       <div class="tour-callout"><strong>Testing Canceled?</strong> If the app shows that message, stay home and follow CERT guidance.</div>`,
@@ -141,7 +158,7 @@ const TOUR_SLIDES = [
     title:'You are ready to help',
     body:() => `
       <div class="tour-ready-mark">${tourIcon('check')}</div>
-      <h3 class="tour-ready-title">One siren. One test. Your observations.</h3>
+      <h3 class="tour-ready-title">You are the eyes and ears of your community.</h3>
       <ul class="tour-checklist">
         <li>${tourIcon('check')}<span>Reserve a siren for a Wednesday you can attend.</span></li>
         <li>${tourIcon('check')}<span>Read the access notes and arrive before noon Central.</span></li>
@@ -162,7 +179,7 @@ function tourPracticeMarkup(){
   if (tourPractice.finished) return `<div class="tour-practice-complete"><span class="tour-complete-icon">${tourIcon('check')}</span><h3 tabindex="-1" id="tour-practice-heading">Practice complete</h3><p>No report was sent. On your real assignment, choose Submit Report and wait for the confirmation.</p><button type="button" class="tour-text-button" onclick="tourRestartPractice()">Try it again</button></div>`;
   const p = tourPractice;
   const choices = (field, values) => values.map(value => `<label class="tour-choice"><input type="radio" name="tour-${field}" value="${value}" ${p[field] === value ? 'checked' : ''} onchange="tourPracticeField('${field}',this.value)"><span>${value}</span></label>`).join('');
-  return `<div class="tour-practice-step"><span class="tour-eyebrow">Practice step ${p.step} of 2</span><h3 id="tour-practice-heading" tabindex="-1">${p.step === 1 ? 'Did you hear the siren at noon?' : 'Any damage or abnormalities?'}</h3>
+  return `<div class="tour-practice-step report-step-shell"><div class="report-step-header"><div><span class="report-step-eyebrow">Practice step ${p.step} of 2</span><span class="report-step-heading">Siren test report</span></div><div class="report-step-dots" aria-hidden="true"><span class="report-step-dot ${p.step === 1 ? 'is-active' : 'is-complete'}">1</span><span class="report-step-line"></span><span class="report-step-dot ${p.step === 2 ? 'is-active' : ''}">2</span></div></div><div class="report-step-progress-track"><span style="width:${p.step*50}%"></span></div>${p.step === 1 ? `<div class="native-field tour-example-date"><span class="native-field-label">Assigned test date</span><div class="report-date-selection">${tourDate(tourExample().testAt)} · Noon Central</div></div>` : ''}<h3 id="tour-practice-heading" tabindex="-1">${p.step === 1 ? 'Did you hear the siren at noon?' : 'Any damage or abnormalities?'}</h3>
     ${p.step === 1
       ? `<fieldset class="tour-choices"><legend class="tour-sr-only">Did you hear the siren?</legend>${choices('heard',['Yes','No','Unsure'])}</fieldset><button type="button" class="tour-action" onclick="tourPracticeNext()">Next: damage and site</button>`
       : `<fieldset class="tour-choices"><legend class="tour-sr-only">Did you see any damage or abnormalities?</legend>${choices('damage',['No','Yes'])}</fieldset><div id="tour-practice-issue" ${p.damage === 'Yes' ? '' : 'hidden'}><label class="tour-field-label" for="tour-practice-note">Describe an example issue</label><textarea id="tour-practice-note" rows="2" maxlength="250" placeholder="For example, vegetation blocks the view" oninput="tourPracticeField('note',this.value)">${tourEscape(p.note)}</textarea><p class="tour-caption">The real form has equipment and site checklists, plus space for other issues.</p></div><div class="tour-practice-actions"><button type="button" class="tour-text-button" onclick="tourPracticeBack()">Back to listening</button><button type="button" class="tour-action" onclick="tourFinishPractice()">Finish practice report</button></div>`}
@@ -205,10 +222,13 @@ function tourFinishPractice(){
   if (!tourPractice?.damage) { message.textContent = 'Choose whether you noticed any damage or abnormalities.'; return; }
   if (tourPractice.damage === 'Yes' && !tourPractice.note.trim()) { message.textContent = 'Add a short example issue, or choose No if you did not notice one.'; return; }
   tourPractice.finished = true;
+  document.getElementById('tour-save-message').textContent = '';
   tourRenderPractice();
 }
 
 function tourPracticeReservation(){
+  tourPracticedSignup = true;
+  document.getElementById('tour-save-message').textContent = '';
   const result = document.getElementById('tour-reservation-result');
   result.hidden = false;
   result.textContent = `Example reserved for ${tourDate(tourExample().testAt)}. On the real map, you would now see your assigned siren. No reservation was made here.`;
@@ -230,16 +250,27 @@ function tourPreviewTiming(value){
   tourTimingSelection = value;
   document.querySelectorAll('[data-tour-timing]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.tourTiming === value)));
   document.getElementById('tour-report-preview').disabled = value === 'before';
+  document.getElementById('tour-report-preview').textContent = value === 'before' ? 'Reporting opens in 00:30:00' : 'Report on This Siren';
   document.getElementById('tour-timing-detail').textContent = value === 'before'
-    ? 'Your test has not started yet. The button becomes available at noon on your assigned Wednesday.'
+    ? 'The gray button counts down to noon Central on your assigned Wednesday. At 00:00:00 it becomes Report on This Siren.'
     : 'The test has started. In this example, the button takes you to the practice report.';
 }
 
-function openTour(){
+function openTour({ required = false,step = 0 } = {}){
   const backdrop = document.getElementById('tour-backdrop');
   if (backdrop.classList.contains('open')) return;
   tourReturnFocus = document.activeElement;
-  tourCurrentSlide = 0;
+  tourRequired = required;
+  tourAcknowledged = Math.max(0,Math.min(6,Number(step) || 0));
+  tourCurrentSlide = required ? tourAcknowledged : 0;
+  tourPracticedSignup = required && tourAcknowledged >= 3;
+  tourSavedInert = ['app','kill-screen','login-screen'].map(id => {
+    const node = document.getElementById(id);
+    const previous = node.inert;
+    node.inert = true;
+    return { node,previous };
+  });
+  document.getElementById('tour-close').hidden = required;
   tourExampleWindow = null;
   tourLegendSelection = 'urgent';
   tourTimingSelection = 'before';
@@ -250,10 +281,15 @@ function openTour(){
 }
 
 function closeTour(){
+  if(tourRequired && window.orientationRequired) return;
   const backdrop = document.getElementById('tour-backdrop');
   if (!backdrop.classList.contains('open')) return;
   backdrop.classList.remove('open');
+  tourSavedInert.forEach(({ node,previous }) => { node.inert = previous; });
+  tourSavedInert = [];
+  tourRequired = false;
   backdrop.setAttribute('aria-hidden','true');
+  tourSaving = false;
   const previous = tourReturnFocus;
   tourReturnFocus = null;
   if (previous?.isConnected && previous.getClientRects().length) previous.focus();
@@ -275,18 +311,56 @@ function renderTourSlide(){
   body.scrollTop = 0;
   document.getElementById('tour-prev').disabled = tourCurrentSlide === 0;
   const next = document.getElementById('tour-next');
-  next.textContent = tourCurrentSlide === total - 1 ? 'Return to map' : 'Next';
+  next.textContent = tourCurrentSlide === total - 1 ? (tourRequired ? 'Complete orientation' : 'Return to map') : 'Next';
+  next.disabled = tourSaving;
+  document.getElementById('tour-prev').disabled ||= tourSaving;
+  document.getElementById('tour-save-message').textContent = '';
   next.classList.toggle('finish',tourCurrentSlide === total - 1);
-  document.getElementById('tour-dots').innerHTML = TOUR_SLIDES.map((entry,index) => `<button class="tour-dot-pip" type="button" onclick="tourGoTo(${index})" aria-label="Step ${index + 1}: ${tourEscape(entry.title)}" ${index === tourCurrentSlide ? 'aria-current="step"' : ''}>${index + 1}</button>`).join('');
+  document.getElementById('tour-dots').innerHTML = TOUR_SLIDES.map((entry,index) => `<button class="tour-dot-pip" type="button" onclick="tourGoTo(${index})" aria-label="Step ${index + 1}: ${tourEscape(entry.title)}" ${index === tourCurrentSlide ? 'aria-current="step"' : ''} ${tourRequired && index > tourAcknowledged ? 'disabled' : ''}>${index + 1}</button>`).join('');
   document.getElementById('tour-title').focus({ preventScroll:true });
 }
 
 function tourGoTo(index){
+  if (tourSaving || (tourRequired && index > tourAcknowledged)) return;
   if (!Number.isInteger(index) || index < 0 || index >= TOUR_SLIDES.length) return;
   tourCurrentSlide = index;
   renderTourSlide();
 }
-function tourNext(){ if (tourCurrentSlide === TOUR_SLIDES.length - 1) closeTour(); else tourGoTo(tourCurrentSlide + 1); }
+async function tourNext(){
+  if(tourSaving) return;
+  if(!tourRequired) { if(tourCurrentSlide === TOUR_SLIDES.length-1) closeTour(); else tourGoTo(tourCurrentSlide+1); return; }
+  const message = document.getElementById('tour-save-message');
+  if(tourCurrentSlide === 2 && !tourPracticedSignup) { message.textContent = 'Try the example signup before continuing.'; return; }
+  if(tourCurrentSlide === 4 && !tourPractice?.finished) { message.textContent = 'Finish the two step practice report before continuing.'; return; }
+  tourSaving = true;
+  document.getElementById('tour-next').disabled = true;
+  document.getElementById('tour-prev').disabled = true;
+  const owner = window.currentUserProfile?.Username;
+  try {
+    const response = await fetch('/api/orientation',{ method:'POST',credentials:'same-origin',cache:'no-store',headers:{ 'Content-Type':'application/json',Accept:'application/json' },body:JSON.stringify({ step:tourCurrentSlide+1 }) });
+    const data = await response.json();
+    if(response.status === 401){ expireLocalSession('Please sign in again to continue orientation.'); return; }
+    if(owner !== window.currentUserProfile?.Username || !window.orientationRequired) return;
+    if(!response.ok) throw new Error(data.error?.message || 'Your progress could not be saved. Please try again.');
+    if(data.expiresAt) { sessionExpiresAt = data.expiresAt; scheduleSessionExpiry(); }
+    window.orientationStep = Number(data.orientationStep || 0);
+    if(data.orientationRequired === false){
+      window.orientationRequired = false;
+      closeTour();
+      if(typeof applyScheduledTestAccess === 'function') applyScheduledTestAccess(true);
+      if(data.progress && typeof queueProfileCelebrations === 'function') queueProfileCelebrations(data.progress);
+    } else {
+      tourAcknowledged = Math.max(tourAcknowledged,window.orientationStep);
+      tourSaving = false;
+      tourGoTo(tourCurrentSlide+1);
+    }
+  } catch(error){ message.textContent = error.message || 'Your progress could not be saved. Please try again.'; }
+  finally {
+    tourSaving = false;
+    document.getElementById('tour-next').disabled = false;
+    document.getElementById('tour-prev').disabled = tourCurrentSlide === 0;
+  }
+}
 function tourPrev(){ tourGoTo(tourCurrentSlide - 1); }
 
 document.addEventListener('keydown',event => {

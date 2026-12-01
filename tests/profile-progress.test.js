@@ -73,49 +73,60 @@ test('Central login timestamps use the correct winter and summer local time', ()
   assert.match(api.centralLoginTimestamp(Date.parse('2026-12-02T18:05:00Z')),/12\/2\/2026, 12:05:00 PM/);
   assert.match(api.centralLoginTimestamp(Date.parse('2026-07-08T17:05:00Z')),/7\/8\/2026, 12:05:00 PM/);
 });
-test('first login snapshots the blank date, fills G and H, and awards CERT even for a legacy TRUE flag', async () => {
+test('first credential login writes only H and defers G and the welcome award until orientation', async () => {
   const app = activityFixture();
   const result = await app.api.recordSuccessfulLogin(member,Date.parse('2026-12-02T18:05:00Z'));
-  assert.equal(result.firstLogin,true);
-  assert.equal(result.progress.before.firstLogin,'');
-  assert.equal(result.progress.after.firstLogin,'12/2/2026, 12:05:00 PM');
-  assert.equal(result.progress.before.profileId,result.progress.after.profileId);
-  const changes = app.calls[0].data;
-  assert.deepEqual(changes.map(c => c.range),["'Profiles'!H2","'Profiles'!G2"]);
-  const events = progress.eventsFor(result.progress);
-  assert.equal(events[0].type,'badge-earned');
+  assert.equal(result.orientationRequired,true);
+  assert.equal(result.progress,null);
+  assert.equal(app.rows[1][6],'');
+  assert.equal(app.rows[1][7],'12/2/2026, 12:05:00 PM');
+  assert.deepEqual(app.calls[0].data.map(c => c.range),["'Profiles'!H2"]);
+  const finished = await app.api.completeVolunteerOrientation(member,Date.parse('2026-12-02T18:09:00Z'));
+  assert.equal(finished.orientationRequired,false);
+  assert.equal(finished.progress.before.firstLogin,'');
+  assert.equal(finished.progress.after.firstLogin,'12/2/2026, 12:09:00 PM');
+  assert.equal(finished.progress.after.mostRecentLogin,'12/2/2026, 12:05:00 PM');
+  const events = progress.eventsFor(finished.progress);
+  assert.deepEqual(events.map(e => e.type),['badge-earned']);
   assert.equal(events[0].badge.name,'CERT-ified Awesome');
-  assert.equal(events.length,1);
+  assert.equal((await app.api.completeVolunteerOrientation(member)).progress,null);
 });
-test('repeat sign ins overwrite only H and never repeat the first login celebration', async () => {
+test('repeat sign ins overwrite only H and do not require orientation', async () => {
   const app = activityFixture({ records:[raw({ 'First Login':'11/1/2026, 9:00:00 AM' })] });
   const result = await app.api.recordSuccessfulLogin(member,Date.parse('2026-12-02T18:05:00Z'));
-  assert.equal(result.firstLogin,false);
-  assert.equal(result.progress.after.firstLogin,'11/1/2026, 9:00:00 AM');
+  assert.equal(result.orientationRequired,false);
+  assert.equal(result.progress,null);
+  assert.equal(app.rows[1][6],'11/1/2026, 9:00:00 AM');
   assert.deepEqual(app.calls[0].data.map(c => c.range),["'Profiles'!H2"]);
-  assert.deepEqual(progress.eventsFor(result.progress),[]);
 });
-test('matching usernames ignores case and simultaneous sign ins preserve the first recorded timestamp', async () => {
+test('repeated and simultaneous sign ins cannot skip orientation while G is blank', async () => {
   const app = activityFixture();
   const [first,second] = await Promise.all([
     app.api.recordSuccessfulLogin({ ...member,Username:'volunteera' },Date.parse('2026-12-02T18:05:00Z')),
     app.api.recordSuccessfulLogin(member,Date.parse('2026-12-02T18:06:00Z')),
   ]);
-  assert.equal(first.firstLogin,true); assert.equal(second.firstLogin,false);
-  assert.equal(second.progress.after.firstLogin,first.progress.after.firstLogin);
-  assert.equal(second.progress.after.mostRecentLogin,'12/2/2026, 12:06:00 PM');
+  assert.equal(first.orientationRequired,true); assert.equal(second.orientationRequired,true);
+  assert.equal(app.rows[1][6],'');
+  assert.equal(app.rows[1][7],'12/2/2026, 12:06:00 PM');
   assert.equal(app.rows.length,2);
 });
-test('a missing username creates one nonadmin profile with both login dates and initialized formulas', async () => {
+test('a missing username creates one nonadmin profile with G blank and latest login in H', async () => {
   const app = activityFixture({ records:[raw({ Username:'SomeoneElse',Admin:'TRUE','O.G.':'TRUE' })] });
   const result = await app.api.recordSuccessfulLogin(member,Date.parse('2026-12-02T18:05:00Z'));
   const append = app.calls.find(c => c.type === 'append');
   assert.equal(append.title,'Profiles'); assert.equal(append.values[0],member.Username);
-  assert.equal(append.values[5],false); assert.equal(append.values[6],append.values[7]);
+  assert.equal(append.values[5],false); assert.equal(append.values[6],'');
+  assert.equal(append.values[7],'12/2/2026, 12:05:00 PM');
   assert.equal(append.values[3],member.EmailAddress);
-  assert.equal(result.progress.after.admin,false);
+  assert.equal(result.orientationRequired,true); assert.equal(result.progress,null);
   assert.ok(app.calls.some(c => c.type === 'initialize'));
 });
+test('an orientation save failure leaves G blank so the volunteer can retry without unlocking the app', async () => {
+  const app = activityFixture({ failWrite:true });
+  await assert.rejects(app.api.completeVolunteerOrientation(member),/Write unavailable/);
+  assert.equal(app.rows[1][6],'');
+});
+
 test('new profile setup copies formulas and structure while avoiding donor admin access and manual awards', () => {
   const { api } = activityFixture();
   const template = { row:3,formulas:Array(headers.length-8).fill('') };
@@ -213,7 +224,7 @@ test('login creates activity only after successful Better Impact authentication 
     const handler = load('api/login.js',{
       '../lib/better-impact-auth':{ verifyBetterImpactCredentials:async () => { calls.push('authenticate');return { status:200,authenticated:accepted }; } },
       '../lib/admin-auth':{ ADMIN_USERNAME:'Admin',resolveSessionProfile:async () => null,isAdminProfile:() => false },
-      '../lib/profile-activity':{ recordSuccessfulLogin:async profile => { calls.push('record'); assert.equal(profile.Username,'NewVolunteer');return { firstLogin:true,progress:{ id:'first-login' } }; } },
+      '../lib/profile-activity':{ recordSuccessfulLogin:async profile => { calls.push('record'); assert.equal(profile.Username,'NewVolunteer');return { orientationRequired:true,firstLogin:true,progress:null }; } },
       '../lib/session-token':{ createSessionToken:() => { calls.push('session');return { token:'signed',expiresAt:1 }; },makeSessionCookie:() => 'cookie' },
       '../lib/scheduled-testing':{ readTestCancellationSafely:async () => ({ available:true,canceled:false }) },
     });
@@ -221,7 +232,7 @@ test('login creates activity only after successful Better Impact authentication 
     await handler({ method:'POST',body:{ username:'NewVolunteer',password:'fictional' } },res);
     assert.equal(res.code,accepted ? 200:401);
     assert.deepEqual(calls,accepted ? ['authenticate','record','session']:['authenticate']);
-    if(accepted) assert.equal(res.body.progress.id,'first-login');
+    if(accepted) { assert.equal(res.body.progress,null); assert.equal(res.body.orientationRequired,true); }
   }
 });
 test('restoring an authenticated session reads the profile without treating refresh as a new login', async () => {
@@ -336,4 +347,16 @@ test('returning volunteers still record their login without queuing welcome cele
   });
   const res=response();await handler({ method:'POST',body:{ username:member.Username,password:'fictional' } },res);
   assert.equal(res.code,200);assert.equal(res.body.progress,null);
+});
+
+
+test('simultaneous orientation finishes preserve one first date and one welcome celebration',async () => {
+  const app=activityFixture();
+  const results=await Promise.all([
+    app.api.completeVolunteerOrientation(member,Date.parse('2026-12-02T18:05:00Z')),
+    app.api.completeVolunteerOrientation(member,Date.parse('2026-12-02T18:06:00Z')),
+  ]);
+  assert.equal(results.filter(r => r.progress).length,1);
+  assert.equal(app.rows[1][6],'12/2/2026, 12:05:00 PM');
+  assert.equal(app.calls.filter(c => c.type==='update').length,1);
 });

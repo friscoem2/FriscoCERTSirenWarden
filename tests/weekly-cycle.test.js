@@ -135,12 +135,12 @@ function fakeDate(clock) {
     static now() { return clock.now; }
   };
 }
-function formsApi(time, data) {
+function formsApi(time, data, user = member) {
   const clock = { now:at(time) };
   const writes = [];
   const deps = {
     '../lib/session-token': { SESSION_COOKIE_NAME:'session', parseCookies:() => ({}), verifySessionToken:() => ({ sub:member.Username }) },
-    '../lib/admin-auth': { resolveSessionProfile:async () => member, isLocalAdminSession:() => false },
+    '../lib/admin-auth': { resolveSessionProfile:async () => user, isLocalAdminSession:() => false },
     '../lib/scheduled-testing': { allowScheduledTestAccess:async () => true },
     '../lib/google-sheets': {},
     '../lib/profile-activity': { beginProfileAction:async () => null, finishProfileAction:async () => null },
@@ -245,9 +245,10 @@ test('browser greys out report button before noon and activates it at noon witho
   const early = app.ctx.buildPopup(app.siren, '#6b7280');
   assert.match(early, /popup-btn-report" disabled/);
   assert.doesNotMatch(early, /-2 days ago/);
-  assert.match(early, /Today \(12\/2\/2026\)/);
+  assert.doesNotMatch(early, /Last Sign Up/);
+  assert.match(early,/Reporting opens in 00:00:01/);
   const monday = browser('2026-11-30T23:01:00Z');
-  assert.match(monday.ctx.buildPopup(monday.siren, '#6b7280'), /Scheduled for 12\/2\/2026/);
+  assert.match(monday.ctx.buildPopup(monday.siren, '#6b7280'), /Reporting opens in 42:59:00/);
   app.ctx.openReportForm('1');
   assert.match(app.element('native-form-scroll').innerHTML, /Reporting opens at noon Central/);
   app.clock.now = at('2026-12-02T18:00:00Z');
@@ -284,7 +285,7 @@ test('siren API returns availability and assignment status from the same weekly 
   const deps = {
     '../lib/session-token':{ SESSION_COOKIE_NAME:'session', parseCookies:() => ({}), verifySessionToken:() => ({ sub:member.Username }) },
     '../lib/google-sheets':{},
-    '../lib/admin-auth':{ resolveSessionProfile:async () => member },
+    '../lib/admin-auth':{ resolveSessionProfile:async () => member,isAdminProfile:() => false },
     '../lib/scheduled-testing':{ allowScheduledTestAccess:async () => true },
     '../lib/assignment-status':{ ...assignments, loadAssignmentData:async () => data },
   };
@@ -304,4 +305,90 @@ test('all browser scripts compile together in their actual HTML order', () => {
   const files = [...read('index.html').matchAll(/<script src="(assets\/js\/[^\"]+)"/g)].map(match => match[1]);
   assert.ok(files.indexOf('assets/js/siren-schedule.js') < files.indexOf('assets/js/00-config-state-filters.js'));
   new vm.Script(files.map(read).join('\n;\n'));
+});
+
+test('Wednesday rollover keeps the old report with its volunteer and gives the new assignee only next week', async () => {
+  const data = fixture([signup(),signup('12/2/2026, 12:05:00 PM','1',other)]);
+  const oldStatus = status('2026-12-02T18:06:00Z',data,member);
+  const newStatus = status('2026-12-02T18:06:00Z',data,other);
+  assert.equal(oldStatus.reportAssignment.testDate,'2026-12-02');
+  assert.equal(newStatus.activeAssignment.testDate,'2026-12-09');
+  assert.equal(newStatus.reportAvailable,false);
+  assert.equal(newStatus.reportAssignment,null);
+  const api = formsApi('2026-12-02T18:06:00Z',data,other);
+  const denied = await api.submit({ formType:'report',sirenId:'1',observationDate:'2026-12-02',heardSiren:'Yes',damageOverall:'No' });
+  assert.equal(denied.code,403);
+  assert.equal(api.writes.length,0);
+  assert.equal(status('2026-12-09T17:59:59Z',data,other).reportAvailable,false);
+  assert.equal(status('2026-12-09T18:00:00Z',data,other).reportAssignment.testDate,'2026-12-09');
+});
+test('separate usernames sharing an email cannot report or complete each other assignments', async () => {
+  const sharedEmail = { ...other,EmailAddress:member.EmailAddress };
+  const data = fixture([signup(),signup('12/2/2026, 12:05:00 PM','1',sharedEmail)]);
+  assert.equal(status('2026-12-02T18:06:00Z',data,sharedEmail).reportAvailable,false);
+  const wrongReport = fixture([signup()],[report('12/2/2026',undefined,'1',sharedEmail)]);
+  assert.equal(status('2026-12-02T18:06:00Z',wrongReport,member).reportDue,true);
+  const api = formsApi('2026-12-02T18:06:00Z',data,sharedEmail);
+  assert.equal((await api.submit({ formType:'report',sirenId:'1',observationDate:'2026-12-02',heardSiren:'Yes',damageOverall:'No' })).code,403);
+  const legacy = signup(); legacy[4] = '';
+  assert.equal(status('2026-12-02T18:01:00Z',fixture([legacy]),member).reportAvailable,true);
+});
+test('admin availability includes named current and pending report assignees without exposing that metadata to volunteers', () => {
+  const data = fixture([signup(),signup('12/2/2026, 12:05:00 PM','1',other)]);
+  const now = at('2026-12-02T18:06:00Z');
+  const normal = assignments.buildSirenAvailability(data.sirenRows,data.signupRows,now);
+  assert.equal(normal.availability['1'].assignees,undefined);
+  const admin = assignments.buildSirenAvailability(data.sirenRows,data.signupRows,now,{ includeAssignees:true,reportRows:data.reportRows });
+  assert.deepEqual(admin.availability['1'].assignees.map(p => [p.username,p.testDate,p.reportPending]),[
+    ['VolunteerB','2026-12-09',false],['VolunteerA','2026-12-02',true],
+  ]);
+});
+test('personal and shared admins keep every marker visible even with their own assignment', () => {
+  for(const Username of ['Admin','VolunteerA']){
+    const app = browser('2026-12-02T17:59:59Z');
+    app.ctx.currentUserProfile = { Username };
+    app.ctx.currentUserIsAdmin = true;
+    app.ctx.syncAssignedReportMode([]);
+    assert.equal(app.ctx.shouldShowSirenMarker('1','assigned'),true);
+    assert.equal(app.ctx.shouldShowSirenMarker('2','assigned'),true);
+    assert.equal(app.ctx.shouldShowSirenMarker('3','active'),true);
+    app.ctx.currentUserIsAdmin = false;
+    assert.equal(app.ctx.shouldShowSirenMarker('2','assigned'),false);
+  }
+});
+test('popup dates are consistent, status is in the header, and countdown ticks without recreating the popup', () => {
+  const app = browser('2026-12-02T17:59:58Z');
+  app.siren.lastTested = 'November 25, 2026 at 12PM';
+  const html = app.ctx.buildPopup(app.siren,'green');
+  assert.match(html,/Nov 25, 2026 · Noon Central/);
+  assert.match(html,/Dec 2, 2026 · Noon Central/);
+  assert.match(html,/popup-heading-row[^]*Siren #1[^]*popup-badge[^]*Active/);
+  assert.doesNotMatch(html,/>System<|>Status<|Last Sign Up|Reporting opens at noon Central on your assigned test date/);
+  const button = { dataset:{ reportCountdown:String(at('2026-12-02T18:00:00Z')) } };
+  app.ctx.document.querySelectorAll = selector => selector === '[data-report-countdown]' ? [button] : [];
+  app.ctx.syncReportCountdowns(); assert.equal(button.textContent,'Reporting opens in 00:00:02');
+  app.clock.now += 1000;
+  app.ctx.syncReportCountdowns(); assert.equal(button.textContent,'Reporting opens in 00:00:01');
+  assert.equal(app.ctx.reportCountdown(at('2026-12-02T18:00:00Z'),at('2026-12-02T18:01:00Z')),'00:00:00');
+});
+
+
+test('siren API supplies assignee identities only after verifying an administrator role',async () => {
+  for(const isAdmin of [false,true]){
+    const now=at('2026-12-02T18:06:00Z'),data=fixture([signup(),signup('12/2/2026, 12:05:00 PM','1',other)]);
+    const deps={
+      '../lib/session-token':{ SESSION_COOKIE_NAME:'session',parseCookies:() => ({}),verifySessionToken:() => ({ sub:member.Username }) },
+      '../lib/google-sheets':{},
+      '../lib/admin-auth':{ resolveSessionProfile:async () => member,isAdminProfile:() => isAdmin },
+      '../lib/scheduled-testing':{ allowScheduledTestAccess:async () => true },
+      '../lib/assignment-status':{ ...assignments,loadAssignmentData:async () => data },
+    };
+    const ctx={ module:{ exports:{} },require:name => deps[name],Date:fakeDate({ now }),console:{ error(){} } };
+    vm.runInNewContext(read('api/data.js'),ctx);
+    const res={ setHeader(){},status(code){ this.code=code; return this; },json(body){ this.body=body; return this; } };
+    await ctx.module.exports({ method:'GET',headers:{},query:{ resource:'sirens' } },res);
+    assert.equal(res.code,200);
+    assert.equal(Boolean(res.body.availability['1'].assignees),isAdmin);
+    if(isAdmin) assert.equal(res.body.availability['1'].assignees[0].username,other.Username);
+  }
 });

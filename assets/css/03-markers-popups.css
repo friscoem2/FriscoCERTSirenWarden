@@ -111,3 +111,10 @@
   line-height: 1.35;
   text-align: center;
 }
+.popup-heading-row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-right:0; margin-bottom:4px; }
+.popup-heading-row .popup-siren-id { margin:0; }
+.popup-heading-row .popup-badge { flex-shrink:0; }
+.popup-admin-assignee { display:flex; flex-direction:column; gap:3px; padding:8px 10px; margin-bottom:6px; border:1px solid #dce5df; border-radius:8px; background:#f8faf9; font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
+.popup-admin-assignee span { color:#59675f; }
+[data-report-countdown] { font-variant-numeric:tabular-nums; font-size:14px; text-transform:none; }
+

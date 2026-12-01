@@ -35,6 +35,8 @@ module.exports = async function handler(req, res) {
       expiresAt: payload.exp * 1000,
       profile,
       isAdmin: isAdminProfile(profile),
+      orientationRequired: profile.OrientationRequired === true,
+      orientationStep: Number.isInteger(payload.orientationStep) ? payload.orientationStep : 0,
       cancellation: await readTestCancellationSafely(),
     });
   } catch (error) {

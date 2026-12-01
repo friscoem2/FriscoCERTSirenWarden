@@ -392,7 +392,7 @@
         <span class="tour-step-label" id="tour-step-label">Step 1 of 7</span>
         <h2 class="tour-title" id="tour-title" tabindex="-1">Your first siren test</h2>
       </div>
-      <button class="tour-close" type="button" onclick="closeTour()" aria-label="Close orientation">
+      <button id="tour-close" class="tour-close" type="button" onclick="closeTour()" aria-label="Close orientation">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
       </button>
     </header>
@@ -401,10 +401,11 @@
     </div>
     <div class="tour-body" id="tour-body"></div>
     <footer class="tour-footer">
+      <p id="tour-save-message" class="tour-validation" role="status" aria-live="polite"></p>
       <nav class="tour-dot-nav" id="tour-dots" aria-label="Orientation steps"></nav>
       <div class="tour-footer-main">
         <button class="tour-nav-btn tour-btn-prev" id="tour-prev" type="button" onclick="tourPrev()" disabled>Back</button>
-        <span class="tour-footer-note">All test times are Central</span>
+        <span class="tour-footer-note">All test times are at Noon, dependent on good weather</span>
         <button class="tour-nav-btn tour-btn-next" id="tour-next" type="button" onclick="tourNext()">Next</button>
       </div>
     </footer>
@@ -422,6 +423,7 @@
 <script src="assets/js/06-coverage-radar.js"></script>
 <script src="assets/js/07-volunteer-tour.js"></script>
 <script src="assets/js/08-user-menu.js"></script>
+<script src="assets/js/profile-avatars.js"></script>
 <script src="assets/js/09-member-profile.js"></script>
 <script src="assets/js/10-native-forms.js"></script>
 <script src="assets/js/11-test-administration.js"></script>

@@ -60,6 +60,12 @@ function applyScheduledTestAccess(force = false){
     cancellationAccessBlocked = true;
     return;
   }
+  if(window.orientationRequired){
+    document.getElementById('app').inert = true;
+    screen.classList.remove('visible');
+    if(typeof openTour === 'function') openTour({ required:true,step:window.orientationStep || 0 });
+    return;
+  }
   const blocked = !window.currentUserIsAdmin && (!scheduledTestStatus.available || scheduledTestStatus.canceled);
   document.getElementById('app').inert = Boolean(blocked);
   screen.classList.toggle('visible', blocked);

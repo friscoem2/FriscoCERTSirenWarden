@@ -5,6 +5,107 @@ let ownMemberProfile = null;
 let memberProfileReturnFocus = null;
 let activeMemberBadges = [];
 let memberProfileViewportTracking = false;
+let displayedMemberProfile = null;
+let memberProfileRequestVersion = 0;
+let avatarPickerOpen = false;
+let avatarDraft = '';
+let avatarSaving = false;
+let avatarEditorVersion = 0;
+let savedAvatarRevision = 0;
+
+function profileSessionOwner(){
+  return String(window.currentUserProfile?.Username || '').trim().toLowerCase();
+}
+function canEditMemberAvatar(profile = displayedMemberProfile){
+  return Boolean(profileSessionOwner() && profile && ownMemberProfile?.profileId &&
+    profile.profileId === ownMemberProfile.profileId && window.currentUserProfile?.AuthProvider !== 'local-admin');
+}
+function avatarPickerMarkup(){
+  return `<section id="mp-avatar-picker" class="mp-avatar-picker" aria-labelledby="mp-avatar-picker-title" hidden>
+    <h3 id="mp-avatar-picker-title" tabindex="-1">Make it yours</h3>
+    <p>Choose your profile emoji.</p>
+    <form onsubmit="saveMemberAvatar(event)">
+      <fieldset id="mp-avatar-choices" class="mp-avatar-choices"><legend class="mp-sr-only">Profile emoji</legend>
+      ${CertProfileAvatars.categories.map((category,group) => `<fieldset class="mp-avatar-category"><legend>${esc(category.name)}</legend><div class="mp-avatar-options">${category.options.map((option,index) => `<div class="mp-avatar-option"><input type="radio" name="profile-avatar" id="mp-avatar-${group}-${index}" value="${esc(option.emoji)}" aria-label="${esc(option.label)}" onchange="selectMemberAvatar(this.value)"><label for="mp-avatar-${group}-${index}" title="${esc(option.label)}"><span aria-hidden="true">${option.emoji}</span></label></div>`).join('')}</div></fieldset>`).join('')}
+      </fieldset>
+      <p id="mp-avatar-message" class="mp-avatar-message" role="status" aria-live="polite"></p>
+      <div class="mp-avatar-actions"><button type="button" id="mp-avatar-cancel" onclick="closeAvatarPicker()">Cancel</button><button type="submit" id="mp-avatar-save" disabled>Save emoji</button></div>
+    </form>
+  </section>`;
+}
+function openAvatarPicker(){
+  if(!canEditMemberAvatar() || avatarSaving) return;
+  avatarPickerOpen = true;
+  avatarDraft = displayedMemberProfile.avatar || '';
+  const picker = document.getElementById('mp-avatar-picker');
+  if(!picker) return;
+  picker.hidden = false;
+  document.getElementById('mp-avatar-edit').setAttribute('aria-expanded','true');
+  document.getElementById('mp-avatar-status').textContent = '';
+  document.getElementById('mp-avatar-message').textContent = '';
+  picker.querySelectorAll('input[name="profile-avatar"]').forEach(input => { input.checked = input.value === avatarDraft; });
+  document.getElementById('mp-avatar-save').disabled = true;
+  (picker.querySelector('input:checked') || picker.querySelector('input'))?.focus();
+  picker.scrollIntoView({ behavior:'smooth',block:'nearest' });
+}
+function selectMemberAvatar(avatar){
+  if(!avatarPickerOpen || avatarSaving || !canEditMemberAvatar() || !CertProfileAvatars.isAllowed(avatar)) return;
+  avatarDraft = avatar;
+  document.getElementById('mp-avatar-current').textContent = avatar;
+  document.getElementById('mp-avatar-message').textContent = '';
+  document.getElementById('mp-avatar-save').disabled = avatar === displayedMemberProfile.avatar;
+}
+function closeAvatarPicker(){
+  if(avatarSaving) return;
+  avatarPickerOpen = false;
+  const picker = document.getElementById('mp-avatar-picker');
+  if(picker) picker.hidden = true;
+  const edit = document.getElementById('mp-avatar-edit');
+  edit?.setAttribute('aria-expanded','false');
+  const current = document.getElementById('mp-avatar-current');
+  if(current && displayedMemberProfile) current.textContent = displayedMemberProfile.avatar || '🧑‍🚒';
+  edit?.focus();
+}
+async function saveMemberAvatar(event){
+  event?.preventDefault();
+  if(avatarSaving || !avatarPickerOpen || !canEditMemberAvatar() || !CertProfileAvatars.isAllowed(avatarDraft) || avatarDraft === displayedMemberProfile.avatar) return;
+  avatarSaving = true;
+  const version = ++avatarEditorVersion;
+  const owner = profileSessionOwner();
+  const requested = avatarDraft;
+  const message = document.getElementById('mp-avatar-message');
+  message.textContent = 'Saving your emoji…';
+  document.getElementById('mp-avatar-choices').disabled = true;
+  document.getElementById('mp-avatar-save').disabled = true;
+  document.getElementById('mp-avatar-cancel').disabled = true;
+  try {
+    const response = await fetch('/api/profile',{ method:'PATCH',credentials:'same-origin',cache:'no-store',headers:{ 'Content-Type':'application/json',Accept:'application/json' },body:JSON.stringify({ avatar:requested }) });
+    let data = {};
+    try { data = await response.json(); } catch {}
+    if(owner !== profileSessionOwner()) return;
+    if(response.status === 401){ expireLocalSession(); return; }
+    if(data.error?.code === 'TEST_CANCELED' && typeof setTestCancellationState === 'function') setTestCancellationState({ canceled:true,available:true });
+    if(data.error?.code === 'TEST_STATUS_UNAVAILABLE' && typeof setTestCancellationState === 'function') setTestCancellationState(null);
+    if(!response.ok || data.avatar !== requested) throw new Error(data.error?.message || 'Your profile emoji could not be saved. Please try again.');
+    savedAvatarRevision++;
+    if(ownMemberProfile) updateOwnMemberProfileSnapshot({ ...ownMemberProfile,avatar:data.avatar });
+    window.currentUserProfile.Avatar = data.avatar;
+    if(version !== avatarEditorVersion || !canEditMemberAvatar()) return;
+    displayedMemberProfile = { ...displayedMemberProfile,avatar:data.avatar };
+    avatarSaving = false;
+    closeAvatarPicker();
+    document.getElementById('mp-avatar-status').textContent = 'Profile emoji updated.';
+  } catch(error){
+    if(owner === profileSessionOwner() && version === avatarEditorVersion) message.textContent = error.message || 'Your profile emoji could not be saved. Please try again.';
+  } finally {
+    if(owner === profileSessionOwner() && version === avatarEditorVersion){
+      avatarSaving = false;
+      document.getElementById('mp-avatar-choices').disabled = false;
+      document.getElementById('mp-avatar-cancel').disabled = false;
+      document.getElementById('mp-avatar-save').disabled = avatarDraft === displayedMemberProfile?.avatar;
+    }
+  }
+}
 
 function syncMemberProfileViewport() {
   const panel = document.getElementById('member-profile-panel');
@@ -71,6 +172,11 @@ function openMemberProfilePanel() {
 }
 
 function closeMemberProfile() {
+  memberProfileRequestVersion++;
+  avatarEditorVersion++;
+  avatarSaving = false;
+  avatarPickerOpen = false;
+  displayedMemberProfile = null;
   const panel = document.getElementById('member-profile-panel');
   if (!panel) return;
   panel.classList.remove('open');
@@ -88,6 +194,10 @@ function closeMemberProfileFromBackdrop(event) {
 }
 
 function showMemberProfileLoading() {
+  avatarEditorVersion++;
+  avatarSaving = false;
+  avatarPickerOpen = false;
+  displayedMemberProfile = null;
   const content = document.getElementById('member-profile-content');
   if (!content) return;
   content.innerHTML = `
@@ -108,6 +218,8 @@ function showMemberProfileError(message) {
 }
 
 async function openOwnProfile() {
+  const version = ++memberProfileRequestVersion;
+  const owner = profileSessionOwner();
   openMemberProfilePanel();
   memberProfileReturnFocus = document.getElementById('app-menu-button') || memberProfileReturnFocus;
   showMemberProfileLoading();
@@ -115,6 +227,7 @@ async function openOwnProfile() {
     // Opening your own profile is an explicit refresh action. Bypass both the
     // browser-side cached object and the server's short Google Sheets cache.
     const data = await fetchMemberProfileJson('/api/profile?fresh=1');
+    if(version !== memberProfileRequestVersion || owner !== profileSessionOwner()) return;
     ownMemberProfile = data.profile;
     window.currentMemberProfile = ownMemberProfile;
     if (typeof updateMemberProfileMenuSummary === 'function') {
@@ -122,19 +235,22 @@ async function openOwnProfile() {
     }
     renderMemberProfile(ownMemberProfile);
   } catch (error) {
-    showMemberProfileError(error.message);
+    if(version === memberProfileRequestVersion && owner === profileSessionOwner()) showMemberProfileError(error.message);
   }
 }
 
 async function openProfileById(profileId) {
   if (!profileId) return;
+  const version = ++memberProfileRequestVersion;
+  const owner = profileSessionOwner();
   openMemberProfilePanel();
   showMemberProfileLoading();
   try {
     const data = await fetchMemberProfileJson(`/api/profile?id=${encodeURIComponent(profileId)}`);
+    if(version !== memberProfileRequestVersion || owner !== profileSessionOwner()) return;
     renderMemberProfile(data.profile);
   } catch (error) {
-    showMemberProfileError(error.message);
+    if(version === memberProfileRequestVersion && owner === profileSessionOwner()) showMemberProfileError(error.message);
   }
 }
 
@@ -358,6 +474,11 @@ function renderMemberProfile(profile) {
   const content = document.getElementById('member-profile-content');
   if (!content || !profile) return;
 
+  displayedMemberProfile = profile;
+  avatarEditorVersion++;
+  avatarSaving = false;
+  avatarPickerOpen = false;
+  const editableAvatar = canEditMemberAvatar(profile);
   const assignmentNumber = normalizeNone(profile.currentAssignment);
   const assignmentName = normalizeNone(profile.assignmentName);
   const assigned = Boolean(assignmentNumber || assignmentName);
@@ -379,8 +500,8 @@ function renderMemberProfile(profile) {
         <div class="mp-hero-top">
           <div class="mp-avatar-wrap">
             ${profile.admin ? '<div class="mp-admin-crown" title="CERT Admin">👑</div>' : ''}
-            <div class="mp-avatar">${esc(profile.avatar || '🧑‍🚒')}</div>
-            <div class="mp-online-dot"></div>
+            <div class="mp-avatar" id="mp-avatar-current">${esc(profile.avatar || '🧑‍🚒')}</div>
+            ${editableAvatar ? '<button type="button" id="mp-avatar-edit" class="mp-avatar-edit" onclick="openAvatarPicker()" aria-label="Edit profile emoji" aria-expanded="false" aria-controls="mp-avatar-picker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 5 5-12 12-6 1 1-6L16 3Z"/><path d="m13 6 5 5"/></svg></button>' : ''}
           </div>
           <div class="mp-identity">
             <div class="mp-member-name">${esc(profile.publicName || 'CERT Member')}</div>
@@ -395,6 +516,7 @@ function renderMemberProfile(profile) {
         </div>
       </section>
 
+      ${editableAvatar ? '<p id="mp-avatar-status" class="mp-avatar-status" role="status" aria-live="polite"></p>'+avatarPickerMarkup() : ''}
       <div class="mp-section-label">Assignment & Progress</div>
       <div class="mp-mid-row">
         <section class="mp-card">
@@ -434,8 +556,12 @@ function renderMemberProfile(profile) {
 
 async function hydrateOwnMemberProfile() {
   if (!window.currentUserProfile) return;
+  const owner = profileSessionOwner();
+  const revision = savedAvatarRevision;
   try {
     const data = await fetchMemberProfileJson('/api/profile');
+    if(owner !== profileSessionOwner()) return;
+    if(revision !== savedAvatarRevision && ownMemberProfile) data.profile.avatar = ownMemberProfile.avatar;
     ownMemberProfile = data.profile;
     window.currentMemberProfile = ownMemberProfile;
     if (typeof updateMemberProfileMenuSummary === 'function') {
@@ -463,6 +589,7 @@ window.addEventListener('cert:user-ready', hydrateOwnMemberProfile);
 
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && document.getElementById('member-profile-panel')?.classList.contains('open')) {
-    closeMemberProfile();
+    if(avatarPickerOpen) { event.preventDefault(); closeAvatarPicker(); }
+    else closeMemberProfile();
   }
 });

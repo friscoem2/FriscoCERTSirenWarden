@@ -137,3 +137,47 @@
   .tour-card { padding:15px; }
 }
 @media (prefers-reduced-motion:reduce) { .tour-progress-fill { transition:none; } }
+
+/* The first visit uses the same controls and visual language as the real app. */
+.tour-close[hidden] { display:none; }
+.tour-hero { text-align:center; }
+.tour-journey { grid-template-columns:minmax(0,1fr) 14px minmax(0,1fr) 14px minmax(0,1fr); align-items:start; gap:8px; }
+.tour-journey-stop { display:flex; flex-direction:column; align-items:center; text-align:center; gap:6px; }
+.tour-journey .tour-journey-icon { display:grid; place-items:center; width:46px; height:46px; border-radius:14px; background:white; border:1px solid #d8e8de; margin-bottom:3px; }
+.tour-journey-icon svg { margin:0; width:25px; height:25px; }
+.tour-journey-stop p { color:#4b6354; font-size:12px; line-height:1.5; margin:0; max-width:145px; }
+.tour-journey .tour-journey-arrow { display:block; padding-top:10px; color:#688271; font-size:22px; text-align:center; }
+.tour-dot-pip:disabled { opacity:.35; cursor:not-allowed; }
+.tour-footer .tour-validation { margin:0 0 10px; }
+.tour-footer-note { max-width:210px; }
+.tour-siren-demo { max-width:360px; margin:0 auto 20px; border:1px solid #dce5df; border-radius:16px; overflow:hidden; box-shadow:0 8px 24px #163d2714; text-align:left; }
+.tour-siren-demo .popup-body { overflow:visible; padding:14px; }
+.tour-siren-demo .popup-footer { padding:0 14px 14px; }
+.tour-siren-demo .tour-practice-badge { margin-bottom:12px; }
+.tour-siren-demo .popup-row { margin-bottom:12px; }
+.tour-siren-demo .popup-title { padding:5px 0; }
+.tour-siren-demo .popup-btn { font-size:14px; }
+.tour-siren-demo .popup-heading-row { padding-right:0; }
+.tour-report-demo { border:1px solid #d9e3dc; border-radius:16px; overflow:hidden; margin-bottom:20px; background:#eef2ef; box-shadow:0 8px 24px #163d2710; }
+.tour-report-demo .native-form-header { padding:16px; min-height:80px; }
+.tour-report-demo .native-form-title { font-size:22px; }
+.tour-report-content { padding:14px; display:flex; flex-direction:column; gap:12px; }
+.tour-report-content > .tour-card-heading { margin:0; }
+.tour-report-content > .tour-caption { margin:0; }
+.tour-report-content .native-form-card { padding:13px; }
+.tour-report-content .native-summary-primary { font-size:16px; }
+.tour-practice-step > h3,.tour-practice-step > fieldset,.tour-practice-step > button,.tour-practice-step > .tour-practice-actions,.tour-practice-step > .tour-validation,.tour-practice-step > #tour-practice-issue { margin-left:14px; margin-right:14px; }
+.tour-practice-step > .tour-action { width:calc(100% - 28px); margin-bottom:14px; }
+.tour-practice-step > .tour-practice-actions { margin-bottom:14px; }
+.tour-example-date { padding:14px 14px 0; }
+.tour-report-demo .report-step-progress-track > span { display:block; height:100%; background:var(--cert-accent); }
+.tour-report-demo .tour-choices { margin-bottom:16px; }
+.tour-tool-icon { font-size:21px; }
+@media (max-width:480px) {
+  .tour-footer-main { flex-wrap:wrap; }
+  .tour-footer-note { order:3; flex-basis:100%; max-width:none; }
+  .tour-hero { padding:16px 12px; }
+  .tour-journey { gap:4px; }
+  .tour-journey-stop p { font-size:11px; }
+  .tour-journey strong { font-size:12px; }
+}

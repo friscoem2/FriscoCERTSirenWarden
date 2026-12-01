@@ -26,6 +26,7 @@ module.exports = async function handler(req, res) {
     if (!session) return res.status(401).json({ error:{ message:'Please sign in as an administrator.' } });
     const profile = await resolveSessionProfile(session);
     if (!profile || !isAdminProfile(profile)) return res.status(403).json({ error:{ message:'Administrator access is required.' } });
+    if(profile.OrientationRequired === true) return res.status(403).json({ error:{ code:'ORIENTATION_REQUIRED', message:'Please complete New Volunteer Orientation first.' } });
     if (!sameOrigin(req)) return res.status(403).json({ error:{ message:'This action must be performed from this website.' } });
     let body = req.body;
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }

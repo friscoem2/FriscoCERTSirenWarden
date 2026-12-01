@@ -46,7 +46,7 @@ function initMap(sirens){
   // Assigned volunteers enter personal Report Mode focused on their siren.
   const assignedId = typeof currentAssignedSirenId === 'function' ? currentAssignedSirenId() : '';
   const assignedMarker = assignedId ? markerRegistry[assignedId]?.marker : null;
-  if(assignedMarker) map.setView(assignedMarker.getLatLng(), 14);
+  if(assignedMarker && !window.currentUserIsAdmin) map.setView(assignedMarker.getLatLng(), 14);
 
   // Soft-refresh data whenever a popup is closed
   map.on('popupclose', () => softRefresh());

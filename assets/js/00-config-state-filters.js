@@ -151,6 +151,7 @@ function syncTestPeriodUi(){
   const signature = [state.schedule.signupTestDate, state.schedule.signupOpen, state.reportDue,
     state.activeAssignment?.id, state.activeAssignment?.testDate].join('|');
   updateReportReminder();
+  if(typeof syncReportCountdowns === 'function') syncReportCountdowns();
   if (signature === lastTestPeriodSignature) return;
   const previous = lastTestPeriodSignature;
   lastTestPeriodSignature = signature;
@@ -184,6 +185,7 @@ function setAssignedReportMode(sirenId){
     assignedReportSirenSeenAt = Date.now();
   }
   assignedReportSirenId = normalized;
+  if(window.currentUserIsAdmin){ applyFilters(); updateFilterBtnState(); return true; }
   activeFilters = { assigned:true, active:false, attention:false, action:false, urgent:false };
   syncFilterRows();
   applyFilters();
@@ -226,6 +228,7 @@ function currentAssignedSirenId(){
 }
 
 function shouldShowSirenMarker(sirenId, category){
+  if(window.currentUserIsAdmin) return true;
   const assignedId = currentAssignedSirenId();
   if(assignedId) return String(sirenId) === String(assignedId);
   return Boolean(activeFilters[category]);

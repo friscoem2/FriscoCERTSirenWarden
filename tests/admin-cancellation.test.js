@@ -237,6 +237,7 @@ test('direct data, form and profile requests are stopped by cancellation before 
       '../lib/admin-auth':{ resolveSessionProfile:async () => member,isLocalAdminSession:() => false },
       '../lib/scheduled-testing':cancellationModule('TRUE'),
       '../lib/google-sheets':{}, '../lib/google-sheets-write':{}, '../lib/member-profile-store':{},
+      '../lib/profile-avatar':{}, '../assets/js/profile-avatars':{},
       '../lib/profile-activity':{},
       '../lib/assignment-status':{}, '../assets/js/siren-schedule':{},
     };
@@ -422,4 +423,22 @@ test('failed saves never show success, and unavailable status can be recovered w
   volunteer.ctx.setTestCancellationState({ available:true,canceled:false });
   assert.equal(volunteer.element('kill-screen').classList.contains('visible'),false);
   assert.equal(volunteer.refreshes,1);
+});
+
+
+test('first visit orientation starts before map loading for volunteers and personal admins, including during cancellation', () => {
+  for(const isAdmin of [false,true]) for(const canceled of [false,true]){
+    const app=browser(),opened=[];
+    app.ctx.openTour=options => opened.push(options);
+    app.ctx.completeLogin({ authenticated:true,username:'VolunteerA',expiresAt:Date.now()+1800000,
+      profile:{ ...member,Admin:isAdmin ? 'TRUE':'FALSE' },isAdmin,orientationRequired:true,orientationStep:2,
+      cancellation:{ available:true,canceled } });
+    assert.equal(app.loads,0); assert.equal(app.events.length,0);
+    assert.equal(app.element('app').inert,true);
+    assert.equal(app.element('kill-screen').classList.contains('visible'),false);
+    assert.equal(opened[0].required,true); assert.equal(opened[0].step,2);
+    app.ctx.orientationRequired=false; app.ctx.applyScheduledTestAccess(true);
+    assert.equal(app.loads,(!canceled || isAdmin) ? 1:0);
+    assert.equal(app.element('kill-screen').classList.contains('visible'),canceled && !isAdmin);
+  }
 });
