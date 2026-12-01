@@ -8,7 +8,10 @@ const {
   getPublicMemberProfileByUsername,
   getPublicMemberProfileById,
   getLeaderboardProfiles,
+  buildPublicMemberProfile,
 } = require('../lib/member-profile-store');
+const { resolveSessionProfile, isLocalAdminSession } = require('../lib/admin-auth');
+const { allowScheduledTestAccess } = require('../lib/scheduled-testing');
 
 function queryValue(req, name) {
   const value = req.query?.[name];
@@ -31,6 +34,9 @@ module.exports = async function handler(req, res) {
       return res.status(401).json({ error: { message: 'Your session has expired. Please log in again.' } });
     }
 
+    const currentProfile = await resolveSessionProfile(session);
+    if (!currentProfile) return res.status(403).json({ error:{ message:'No CERT profile is configured for this login.' } });
+    if (!await allowScheduledTestAccess(currentProfile, res)) return;
     const view = String(queryValue(req, 'view') || '').trim().toLowerCase();
     if (view === 'leaderboard') {
       const profiles = await getLeaderboardProfiles();
@@ -41,7 +47,9 @@ module.exports = async function handler(req, res) {
     const fresh = ['1', 'true', 'yes'].includes(
       String(queryValue(req, 'fresh') || '').trim().toLowerCase()
     );
-    const profile = publicId
+    const profile = !publicId && isLocalAdminSession(session)
+      ? buildPublicMemberProfile(currentProfile, [])
+      : publicId
       ? await getPublicMemberProfileById(publicId)
       : await getPublicMemberProfileByUsername(session.sub, { forceRefresh: fresh });
 

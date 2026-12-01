@@ -140,7 +140,8 @@ function formsApi(time, data) {
   const writes = [];
   const deps = {
     '../lib/session-token': { SESSION_COOKIE_NAME:'session', parseCookies:() => ({}), verifySessionToken:() => ({ sub:member.Username }) },
-    '../lib/profile-store': { findProfileByUsername:async () => member },
+    '../lib/admin-auth': { resolveSessionProfile:async () => member, isLocalAdminSession:() => false },
+    '../lib/scheduled-testing': { allowScheduledTestAccess:async () => true },
     '../lib/google-sheets': {},
     '../lib/google-sheets-write': {
       isWriteConfigurationPresent:() => true,
@@ -282,7 +283,8 @@ test('siren API returns availability and assignment status from the same weekly 
   const deps = {
     '../lib/session-token':{ SESSION_COOKIE_NAME:'session', parseCookies:() => ({}), verifySessionToken:() => ({ sub:member.Username }) },
     '../lib/google-sheets':{},
-    '../lib/profile-store':{ findProfileByUsername:async () => member },
+    '../lib/admin-auth':{ resolveSessionProfile:async () => member },
+    '../lib/scheduled-testing':{ allowScheduledTestAccess:async () => true },
     '../lib/assignment-status':{ ...assignments, loadAssignmentData:async () => data },
   };
   const ctx = { module:{ exports:{} }, require:name => deps[name], Date:fakeDate({ now }), console:{ error() {} } };

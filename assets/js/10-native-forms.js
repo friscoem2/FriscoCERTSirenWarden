@@ -176,6 +176,10 @@
   }
 
   function openSignupForm(sirenId, sirenName = '') {
+    if(currentProfile().AuthProvider === 'local-admin'){
+      showTransientFormError('Please use your personal CERT login for volunteer signups and reports so they are credited to you.', 'Volunteer account needed');
+      return;
+    }
     const siren = findSiren(sirenId, sirenName);
     const state = currentTestPeriodState();
     if (!state.canSignup || !isSirenAvailableForSignup(siren)) {
@@ -438,6 +442,10 @@
   }
 
   function openReportForm(sirenId, sirenName = '') {
+    if(currentProfile().AuthProvider === 'local-admin'){
+      showTransientFormError('Please use your personal CERT login for volunteer signups and reports so they are credited to you.', 'Volunteer account needed');
+      return;
+    }
     const siren = findSiren(sirenId, sirenName);
     if (!canCurrentUserReport(siren)) {
       showTransientFormError(
@@ -785,6 +793,8 @@
         throw new Error('Your login session expired. Please log in and submit again.');
       }
       if (!response.ok) {
+        if(data.error?.code === 'TEST_CANCELED' && typeof setTestCancellationState === 'function') setTestCancellationState({ canceled:true, available:true });
+        if(data.error?.code === 'TEST_STATUS_UNAVAILABLE' && typeof setTestCancellationState === 'function') setTestCancellationState(null);
         throw new Error(formatSubmissionError(response, data));
       }
 

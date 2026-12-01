@@ -5,7 +5,8 @@ const {
   clearSessionCookie,
 } = require('../lib/session-token');
 const { requireEnv, fetchWholeSheetByTitle } = require('../lib/google-sheets');
-const { findProfileByUsername } = require('../lib/profile-store');
+const { resolveSessionProfile } = require('../lib/admin-auth');
+const { allowScheduledTestAccess } = require('../lib/scheduled-testing');
 const { getAssignmentStatus, buildAssignmentStatus, buildSirenAvailability, loadAssignmentData } = require('../lib/assignment-status');
 
 function getResourceName(req) {
@@ -39,20 +40,17 @@ module.exports = async function handler(req, res) {
       return res.status(401).json({ error: { message: 'Your session has expired. Please log in again.' } });
     }
 
+    const profile = await resolveSessionProfile(session);
+    if (!profile) return res.status(403).json({ error:{ message:'No CERT profile is configured for this login.' } });
+    if (!await allowScheduledTestAccess(profile, res)) return;
     const resource = String(getResourceName(req) || '').trim().toLowerCase();
 
     if (resource === 'assignment-status') {
-      const profile = await findProfileByUsername(session.sub);
-      if (!profile) {
-        return res.status(403).json({ error: { message: 'No CERT Members profile is configured for this login.' } });
-      }
       const status = await getAssignmentStatus(profile);
       return res.status(200).json(status);
     }
 
     if (resource === 'sirens') {
-      const profile = await findProfileByUsername(session.sub);
-      if (!profile) return res.status(403).json({ error: { message: 'No CERT profile is configured for this login.' } });
       const data = await loadAssignmentData();
       const now = Date.now();
       return res.status(200).json({

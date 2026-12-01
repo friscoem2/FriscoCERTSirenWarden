@@ -1,26 +1,6 @@
-async function checkKillSwitch() {
-  try {
-    const response = await fetch('/api/kill-switch', {
-      method: 'GET',
-      cache: 'no-store',
-      headers: { Accept: 'application/json' },
-    });
-    if (!response.ok) return false;
-    const data = await response.json();
-    return data.killed === true;
-  } catch (e) {
-    console.warn('Kill switch check failed, defaulting to open:', e);
-    return false;
-  }
-}
-
 window.addEventListener('DOMContentLoaded', async () => {
-  const killed = await checkKillSwitch();
-  if (killed) {
-    document.getElementById('kill-screen').classList.add('visible');
-    return;
-  }
-  await initLogin();
+  const cancellation = typeof initializeTestCancellation === 'function' ? initializeTestCancellation() : Promise.resolve();
+  await Promise.all([initLogin(), cancellation]);
   fetchWeather();
 });
 
@@ -38,6 +18,33 @@ let currentUserProfile = null;
 let sessionExpiresAt = 0;
 let sessionExpiryTimer = null;
 let appHasLoaded = false;
+let adminLoginMode = false;
+window.currentUserIsAdmin = false;
+
+function setAdminLoginMode(enabled){
+  adminLoginMode = Boolean(enabled);
+  const input = document.getElementById('login-username');
+  input.readOnly = adminLoginMode;
+  const remembered = readLoginStorage(REMEMBERED_USERNAME_KEY);
+  input.value = adminLoginMode ? 'Admin' : (remembered.toLowerCase() === 'admin' ? '' : remembered);
+  document.getElementById('login-username-label').textContent = adminLoginMode ? 'Administrator Username' : 'Better Impact Username';
+  document.getElementById('login-password-label').textContent = adminLoginMode ? 'Administrator Password' : 'Better Impact Password';
+  document.getElementById('admin-login-toggle').textContent = adminLoginMode ? 'Volunteer sign in' : 'Administrator sign in';
+  document.getElementById('login-auth-note').textContent = adminLoginMode ? 'Use the administrator password provided by your coordinator.' : '';
+  document.getElementById('find-username-toggle').hidden = adminLoginMode;
+  document.getElementById('password-reset-link').hidden = adminLoginMode;
+  document.getElementById('username-lookup').hidden = true;
+  document.getElementById('find-username-toggle').setAttribute('aria-expanded','false');
+  document.getElementById('login-pw').value = '';
+  updateLoginAttempts();
+}
+
+function toggleAdminLogin(){
+  if(loginInFlight || usernameLookupInFlight) return;
+  setAdminLoginMode(!adminLoginMode);
+  document.getElementById('login-error').textContent = '';
+  document.getElementById(adminLoginMode ? 'login-pw' : 'login-username').focus();
+}
 
 function readLoginStorage(key){
   try {
@@ -71,7 +78,9 @@ function updateLoginAttempts(){
     ? `You have used ${attempts} attempts in this browser, exceeding 10 attempts.`
     : `You have used ${attempts} of 10 attempts in this browser.`;
   if (attempts >= LOGIN_ATTEMPT_GUIDANCE) {
-    el.textContent += ' Please use Better Impact password reset before trying again.';
+    el.textContent += document.getElementById('login-username').value.trim().toLowerCase() === 'admin'
+      ? ' Please contact your CERT coordinator for administrator password help.'
+      : ' Please use Better Impact password reset before trying again.';
   }
   // This reminder does not enforce or claim to know Better Impact's account lockout state.
 }
@@ -169,6 +178,7 @@ async function initLogin(){
   const passwordInput = document.getElementById('login-pw');
   const rememberedUsername = readLoginStorage(REMEMBERED_USERNAME_KEY);
   usernameInput.value = rememberedUsername;
+  if(rememberedUsername.toLowerCase() === 'admin') setAdminLoginMode(true);
   usernameInput.addEventListener('input', updateLoginAttempts);
   window.addEventListener('storage', event => {
     if (!event.key || event.key.startsWith(LOGIN_ATTEMPTS_PREFIX)) updateLoginAttempts();
@@ -290,6 +300,7 @@ function setLoginBusy(isBusy){
   passwordInput.disabled = isBusy;
   document.getElementById('find-username-toggle').disabled = isBusy || usernameLookupInFlight;
   document.getElementById('username-lookup-btn').disabled = isBusy || usernameLookupInFlight;
+  document.getElementById('admin-login-toggle').disabled = isBusy || usernameLookupInFlight;
   btn.textContent = isBusy ? 'Checking…' : 'Log In';
 }
 
@@ -300,16 +311,24 @@ function completeLogin(data){
   currentUserProfile = data.profile || null;
   sessionExpiresAt = Number(data.expiresAt || 0);
   window.currentUserProfile = currentUserProfile;
+  window.currentUserIsAdmin = data.isAdmin === true;
   if (typeof updateLoggedInUserUI === 'function') updateLoggedInUserUI(currentUserProfile);
-  window.dispatchEvent(new CustomEvent('cert:user-ready', { detail: currentUserProfile }));
 
   document.getElementById('login-screen').classList.add('hidden');
   scheduleSessionExpiry();
 
-  if (!appHasLoaded) {
+  if(typeof applySessionCancellation === 'function') applySessionCancellation(data.cancellation);
+  else {
+    loadAuthenticatedApp();
+    window.dispatchEvent(new CustomEvent('cert:user-ready', { detail: currentUserProfile }));
+  }
+}
+
+function loadAuthenticatedApp(refresh = false){
+  if(!appHasLoaded || (typeof map !== 'undefined' && !map)){
     appHasLoaded = true;
     startLoad();
-  }
+  } else if(refresh && typeof softRefresh === 'function') softRefresh();
 }
 
 function scheduleSessionExpiry(){
@@ -319,15 +338,17 @@ function scheduleSessionExpiry(){
   sessionExpiryTimer = setTimeout(expireLocalSession, delay);
 }
 
-function expireLocalSession(){
+function expireLocalSession(message = 'Your 30-minute session has expired. Please log in again.') {
   if (sessionExpiryTimer) clearTimeout(sessionExpiryTimer);
   sessionExpiryTimer = null;
   sessionExpiresAt = 0;
   currentUserProfile = null;
   window.currentUserProfile = null;
+  window.currentUserIsAdmin = false;
+  if(typeof resetTestAdministration === 'function') resetTestAdministration();
   if (typeof clearAssignedReportMode === 'function') clearAssignedReportMode();
   if (typeof clearLoggedInUserUI === 'function') clearLoggedInUserUI();
-  showLoginScreen('Your 30-minute session has expired. Please log in again.');
+  showLoginScreen(message);
 }
 
 function showLoginScreen(message = ''){
@@ -347,7 +368,7 @@ async function logout(){
   } catch (error) {
     console.warn('Logout request failed:', error);
   }
-  expireLocalSession();
+  expireLocalSession('You have been logged out.');
 }
 
 /* =====================================================
@@ -371,6 +392,8 @@ async function fetchProtectedData(resource){
   if (response.status === 401) {
     expireLocalSession();
   }
+  if(data.error?.code === 'TEST_CANCELED' && typeof setTestCancellationState === 'function') setTestCancellationState({ canceled:true, available:true });
+  if(data.error?.code === 'TEST_STATUS_UNAVAILABLE' && typeof setTestCancellationState === 'function') setTestCancellationState({ canceled:null, available:false });
   if (!response.ok) {
     throw new Error(data.error?.message || data.error || `HTTP ${response.status}`);
   }
@@ -388,7 +411,7 @@ function startLoad(){
       initMap(rowsToSirens(rows, d.availability));
     })
     .catch(err=>{
-      if (sessionExpiresAt) showError(err.message);
+      if (sessionExpiresAt && !document.getElementById('kill-screen').classList.contains('visible')) showError(err.message);
     });
 }
 

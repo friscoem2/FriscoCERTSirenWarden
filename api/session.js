@@ -1,4 +1,5 @@
-const { findProfileByUsername } = require('../lib/profile-store');
+const { resolveSessionProfile, isAdminProfile } = require('../lib/admin-auth');
+const { readTestCancellationSafely } = require('../lib/scheduled-testing');
 const {
   SESSION_COOKIE_NAME,
   parseCookies,
@@ -22,7 +23,7 @@ module.exports = async function handler(req, res) {
       return res.status(401).json({ authenticated: false });
     }
 
-    const profile = await findProfileByUsername(payload.sub);
+    const profile = await resolveSessionProfile(payload);
     if (!profile) {
       res.setHeader('Set-Cookie', clearSessionCookie());
       return res.status(403).json({ authenticated: false });
@@ -33,6 +34,8 @@ module.exports = async function handler(req, res) {
       username: profile.Username || payload.sub,
       expiresAt: payload.exp * 1000,
       profile,
+      isAdmin: isAdminProfile(profile),
+      cancellation: await readTestCancellationSafely(),
     });
   } catch (error) {
     console.error('Session check failed:', error.message);

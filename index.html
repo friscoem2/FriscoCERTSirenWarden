@@ -21,9 +21,10 @@
   <link rel="stylesheet" href="assets/css/08-user-menu.css">
   <link rel="stylesheet" href="assets/css/09-member-profile.css">
   <link rel="stylesheet" href="assets/css/10-native-forms.css">
+  <link rel="stylesheet" href="assets/css/11-test-administration.css">
 </head>
 <body>
-<div id="app">
+<div id="app" inert>
 
   <!-- HEADER -->
   <div id="header">
@@ -72,6 +73,10 @@
       </button>
       <span id="locate-status" class="map-control-status" role="status" aria-live="polite"></span>
     </div>
+    <aside id="admin-test-notice" role="status" hidden>
+      <span id="admin-test-notice-text"></span>
+      <button type="button" onclick="openTestAdministration()">Manage test</button>
+    </aside>
     <aside id="report-reminder" role="status" aria-live="polite" hidden>
       <span id="report-reminder-text"></span>
       <button id="report-reminder-button" type="button">Submit report</button>
@@ -80,12 +85,17 @@
   </div>
 </div>
 
-<!-- KILL SWITCH SCREEN -->
-<div id="kill-screen">
+<!-- SCHEDULED TEST CANCELLATION -->
+<div id="kill-screen" tabindex="-1" role="region" aria-labelledby="cancellation-screen-title">
   <img class="kill-logo" src="https://drive.google.com/thumbnail?id=16Lg4zmmXXKSeqZXpguuJMuZVAh3Xu9dv&sz=w200" alt="Frisco CERT Logo" onerror="this.style.display='none'">
-  <div class="kill-title">Testing Canceled</div>
+  <h2 class="kill-title" id="cancellation-screen-title">Testing Canceled</h2>
   <div class="kill-accent"></div>
-  <div class="kill-msg">Testing for today has been canceled. Please stay home, and we'll see you at the next scheduled test.</div>
+  <p class="kill-msg" id="cancellation-screen-message">The scheduled siren test has been canceled. Please stay home and check back for the next scheduled test.</p>
+  <div class="kill-actions">
+    <button type="button" onclick="refreshTestCancellationStatus()">Check test status</button>
+    <button type="button" onclick="logout()">Log out / switch account</button>
+  </div>
+  <a class="kill-contact" href="mailto:sworden@friscotexas.gov">Contact the CERT coordinator</a>
 </div>
 
 <!-- LOGIN SCREEN -->
@@ -95,10 +105,12 @@
     <div class="login-title">Frisco CERT<br>Siren Map</div>
     <div class="login-subtitle">Authorized Personnel Only</div>
     <div class="login-accent-bar"></div>
+    <p id="login-cancellation-notice" class="login-cancellation-notice" role="status" hidden></p>
+    <p id="login-auth-note" class="login-auth-note"></p>
     <form id="login-form" class="login-form" onsubmit="submitLogin(event)" novalidate>
       <div class="login-field">
         <div class="login-field-heading">
-          <label class="login-label" for="login-username">Better Impact Username</label>
+          <label class="login-label" id="login-username-label" for="login-username">Better Impact Username</label>
           <button id="find-username-toggle" class="login-help-link" type="button" onclick="toggleUsernameLookup()" aria-controls="username-lookup" aria-expanded="false">Find Username</button>
         </div>
         <div class="login-input-wrap">
@@ -106,7 +118,7 @@
         </div>
       </div>
       <div class="login-field">
-        <label class="login-label" for="login-pw">Better Impact Password</label>
+        <label class="login-label" id="login-password-label" for="login-pw">Better Impact Password</label>
         <div class="login-input-wrap">
           <input id="login-pw" class="login-input" type="password" placeholder="Enter password" autocomplete="current-password" />
         </div>
@@ -126,6 +138,7 @@
       <div id="username-lookup-result" class="username-lookup-result" role="status" aria-live="polite" aria-atomic="true"></div>
     </section>
     <div class="login-help-actions">
+      <button id="admin-login-toggle" class="login-help-link" type="button" onclick="toggleAdminLogin()">Administrator sign in</button>
       <a id="password-reset-link" class="login-secondary-btn" href="https://app.betterimpact.com/Login/PasswordResetStepOne?returnUrl=%2FLogin%2FLogin" target="_blank" rel="noopener noreferrer">Better Impact password reset</a>
       <a class="login-help-link login-new-member" href="https://www.friscotexas.gov/318/Community-Emergency-Response-Team-CERT" target="_blank" rel="noopener noreferrer">New to CERT?</a>
     </div>
@@ -154,6 +167,7 @@
     </button>
 
     <nav class="app-menu-nav" aria-label="App navigation">
+      <button id="admin-test-button" class="app-menu-item" type="button" onclick="runAppMenuAction(openTestAdministration)" hidden><span aria-hidden="true">&#9881;</span><span id="admin-test-menu-label">Cancel Scheduled Test</span></button>
       <button id="fab-lb" class="app-menu-item" type="button" onclick="runAppMenuAction(openLeaderboard)"><span>🏆</span><span>Leaderboard</span></button>
       <button id="fab-legend" class="app-menu-item" type="button" onclick="runAppMenuAction(toggleLegend)"><span>🗺️</span><span>Map Legend</span></button>
       <button id="fab-weather" class="app-menu-item" type="button" onclick="runAppMenuAction(openWeatherPanel)"><span>☁️</span><span>Weather</span></button>
@@ -167,6 +181,33 @@
       <button id="app-logout-button" type="button" onclick="logout()">Log Out</button>
     </div>
   </aside>
+</div>
+
+<!-- ADMIN TEST SETTINGS -->
+<div id="test-admin-backdrop" hidden aria-hidden="true" onclick="if(event.target === this) closeTestAdministration()">
+  <section class="test-admin-panel" role="dialog" aria-modal="true" aria-labelledby="admin-test-title" aria-describedby="admin-test-description">
+    <header class="test-admin-header">
+      <div>
+        <p class="test-admin-kicker">Administrator settings</p>
+        <h2 id="admin-test-title">Scheduled siren test</h2>
+      </div>
+      <button id="admin-test-close" type="button" onclick="closeTestAdministration()" aria-label="Close test settings">&#215;</button>
+    </header>
+    <p id="admin-test-current-status" class="test-admin-status" role="status">Checking test status...</p>
+    <p id="admin-test-description">Cancel testing when conditions make it unsafe or the test is called off. Volunteers will see the cancellation notice, and administrator access will remain available.</p>
+    <form onsubmit="saveTestCancellation(event)">
+      <label class="test-admin-checkbox" for="admin-test-canceled">
+        <input id="admin-test-canceled" type="checkbox" onchange="changeCancellationDraft()" disabled>
+        <span><strong>Cancel Scheduled Test</strong><small>Clear this box to restore access for volunteers.</small></span>
+      </label>
+      <p class="test-admin-hint">The setting stays in effect until an administrator changes it.</p>
+      <div class="test-admin-actions">
+        <button class="test-admin-refresh" type="button" onclick="refreshTestCancellationStatus()">Refresh status</button>
+        <button id="admin-test-save" class="test-admin-save" type="submit" disabled>Save changes</button>
+      </div>
+      <p id="admin-test-result" class="test-admin-result" role="status" aria-live="polite"></p>
+    </form>
+  </section>
 </div>
 
 <!-- PHOTO LIGHTBOX -->
@@ -322,5 +363,6 @@
 <script src="assets/js/08-user-menu.js"></script>
 <script src="assets/js/09-member-profile.js"></script>
 <script src="assets/js/10-native-forms.js"></script>
+<script src="assets/js/11-test-administration.js"></script>
 </body>
 </html>

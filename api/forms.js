@@ -4,7 +4,8 @@ const {
   verifySessionToken,
   clearSessionCookie,
 } = require('../lib/session-token');
-const { findProfileByUsername } = require('../lib/profile-store');
+const { resolveSessionProfile, isLocalAdminSession } = require('../lib/admin-auth');
+const { allowScheduledTestAccess } = require('../lib/scheduled-testing');
 const { fetchWholeSheetByTitle } = require('../lib/google-sheets');
 const { appendSheetRow, isWriteConfigurationPresent } = require('../lib/google-sheets-write');
 const { loadAssignmentData, buildAssignmentStatus, buildSirenAvailability } = require('../lib/assignment-status');
@@ -409,13 +410,17 @@ module.exports = async function handler(req, res) {
       return res.status(401).json({ error: { message: 'Your session has expired. Please log in again.' } });
     }
 
-    const profile = await findProfileByUsername(session.sub);
+    const profile = await resolveSessionProfile(session);
     if (!profile) {
       return res.status(403).json({ error: { message: 'No CERT Members profile is configured for this login.' } });
     }
 
     const body = getBody(req);
     formType = cleanText(body.formType, 30).toLowerCase();
+    if (!await allowScheduledTestAccess(profile, res)) return;
+    if (isLocalAdminSession(session) && ['signup','report'].includes(formType)) {
+      return res.status(403).json({ error:{ message:'Please use your personal CERT login for volunteer signups and reports so they are credited to you.' } });
+    }
     destinationSheet = ['signup', 'report', 'suggestion'].includes(formType) ? sheetNameFor(formType) : '';
 
     if (!isWriteConfigurationPresent()) {

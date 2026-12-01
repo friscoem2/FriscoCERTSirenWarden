@@ -13,9 +13,12 @@ function loadModule(file, dependencies = {}, globals = {}) {
     require(name) {
       if (name in dependencies) return dependencies[name];
       if (name === '../lib/username-lookup-limit') return { checkUsernameLookupLimit: () => ({ allowed: true }) };
+      if (name === '../lib/admin-auth') return { ADMIN_USERNAME:'Admin' };
+      if (name === '../lib/scheduled-testing') return {};
       throw new Error(`Unexpected dependency: ${name}`);
     },
     console: { error() {} },
+    process: { env:{} },
     ...globals,
   };
   vm.runInNewContext(read(file), sandbox, { filename: file });

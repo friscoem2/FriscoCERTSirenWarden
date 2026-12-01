@@ -50,6 +50,8 @@ async function fetchMemberProfileJson(url) {
     expireLocalSession();
   }
   if (!response.ok) {
+    if(data.error?.code === 'TEST_CANCELED' && typeof setTestCancellationState === 'function') setTestCancellationState({ canceled:true, available:true });
+    if(data.error?.code === 'TEST_STATUS_UNAVAILABLE' && typeof setTestCancellationState === 'function') setTestCancellationState(null);
     throw new Error(data.error?.message || data.error || `HTTP ${response.status}`);
   }
   return data;

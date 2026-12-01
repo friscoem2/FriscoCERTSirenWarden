@@ -16,7 +16,9 @@ The open page updates at noon and 12:05 PM, and checks for a changed period when
 
 ## Verification
 
-`npm test` runs 49 automated tests, including 20 weekly scheduling tests and 10 orientation and location tests. These cover exact boundaries, winter and summer Central time, daylight saving transitions, other device timezones, current period reservations, stale spreadsheet flags, direct early report requests, observation date matching, late reports, expired assignments, duplicate signup requests, stale forms, popup button states, reminders, open-page rollover, API integration, orientation navigation and practice, keyboard access, and location tracking states.
+`npm test` runs 70 automated tests, including 20 weekly scheduling tests, 10 orientation and location tests, and 21 administrator and cancellation tests. These cover exact boundaries, winter and summer Central time, daylight saving transitions, other device timezones, current period reservations, stale spreadsheet flags, direct early report requests, observation date matching, late reports, expired assignments, duplicate signup requests, stale forms, popup button states, reminders, open-page rollover, API integration, orientation navigation and practice, keyboard access, location tracking, administrator login and cancellation permissions.
+
+The scheduled test cancellation flag takes priority over volunteer access to these weekly features. It stays in effect until an administrator restores testing. See [ADMIN_SETUP.md](ADMIN_SETUP.md) for configuration and operation.
 
 The weekly changes have not been deployed or tested against production form submissions. The source files in the Documents project folder and the updated project ZIP contain the changes.
 

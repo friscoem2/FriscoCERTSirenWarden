@@ -1,11 +1,12 @@
 const { verifyBetterImpactCredentials } = require('../lib/better-impact-auth');
-const { findProfileByUsername } = require('../lib/profile-store');
+const { ADMIN_USERNAME, localAdminProfile, resolveSessionProfile, isAdminProfile, checkLocalAdminPassword, checkAdminLoginLimit } = require('../lib/admin-auth');
+const { readTestCancellationSafely } = require('../lib/scheduled-testing');
 const { createSessionToken, makeSessionCookie } = require('../lib/session-token');
 
 function getBody(req) {
   if (!req.body) return {};
   if (typeof req.body === 'object') return req.body;
-  try { return JSON.parse(req.body); } catch { return {}; }
+  try { return JSON.parse(req.body) || {}; } catch { return {}; }
 }
 
 module.exports = async function handler(req, res) {
@@ -29,23 +30,28 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const result = await verifyBetterImpactCredentials(username, password);
-    if (result.status >= 400) {
-      throw new Error(`Better Impact login returned HTTP ${result.status}.`);
-    }
-    if (!result.authenticated) {
-      return res.status(401).json({ error: 'Incorrect username or password.' });
-    }
-
-    const profile = await findProfileByUsername(username);
-    if (!profile) {
-      return res.status(403).json({
-        error: 'Your Better Impact login was accepted, but no app profile is configured for this username.',
-      });
+    let profile;
+    let authProvider;
+    if (username.toLowerCase() === ADMIN_USERNAME.toLowerCase()) {
+      if (!process.env.ADMIN_PASSWORD) return res.status(503).json({ error:'Administrator sign in has not been configured yet.' });
+      const limit = checkAdminLoginLimit(req);
+      if (!limit.allowed) {
+        res.setHeader('Retry-After', String(limit.retryAfter));
+        return res.status(429).json({ error:'Too many administrator sign in attempts. Please try again in 15 minutes.' });
+      }
+      if (!checkLocalAdminPassword(password)) return res.status(401).json({ error:'Incorrect username or password.' });
+      profile = localAdminProfile();
+      authProvider = 'local-admin';
+    } else {
+      const result = await verifyBetterImpactCredentials(username, password);
+      if (result.status >= 400) throw new Error(`Better Impact login returned HTTP ${result.status}.`);
+      if (!result.authenticated) return res.status(401).json({ error:'Incorrect username or password.' });
+      profile = await resolveSessionProfile({ sub:username });
+      if (!profile) return res.status(403).json({ error:'Your Better Impact login was accepted, but no app profile is configured for this username.' });
     }
 
     const canonicalUsername = profile.Username || username;
-    const session = createSessionToken(canonicalUsername);
+    const session = createSessionToken(canonicalUsername, { authProvider });
     res.setHeader('Set-Cookie', makeSessionCookie(session.token));
 
     return res.status(200).json({
@@ -53,6 +59,8 @@ module.exports = async function handler(req, res) {
       username: canonicalUsername,
       expiresAt: session.expiresAt,
       profile,
+      isAdmin: isAdminProfile(profile),
+      cancellation: await readTestCancellationSafely(),
     });
   } catch (error) {
     console.error('Login failed without credential details:', error.message);
