@@ -104,11 +104,8 @@
     const siren = typeof sirenOrId === 'object' && sirenOrId
       ? sirenOrId
       : findSiren(sirenOrId);
-    const lockedId = typeof currentAssignedSirenId === 'function' ? currentAssignedSirenId() : '';
-    if (lockedId && String(siren?.id || '') === String(lockedId)) return true;
-    const memberEmail = normalizedEmail(profileEmail());
-    const assignedEmail = normalizedEmail(siren?.currentSignup);
-    return Boolean(memberEmail && assignedEmail && memberEmail === assignedEmail);
+    const state = currentTestPeriodState();
+    return Boolean(state.reportDue && String(state.reportAssignment?.id || '') === String(siren?.id || ''));
   }
 
   function summaryCards(siren, options = {}) {
@@ -180,21 +177,22 @@
 
   function openSignupForm(sirenId, sirenName = '') {
     const siren = findSiren(sirenId, sirenName);
-    const assignedId = typeof currentAssignedSirenId === 'function' ? currentAssignedSirenId() : '';
-    if (assignedId) {
-      const assignedSiren = findSiren(assignedId);
-      showTransientFormError(
-        `You already have an active assignment at Siren #${assignedSiren.id}${assignedSiren.friendlyName ? ` — ${assignedSiren.friendlyName}` : ''}. Report Mode only allows your currently assigned siren until that assignment is cleared.`
-      );
+    const state = currentTestPeriodState();
+    if (!state.canSignup || !isSirenAvailableForSignup(siren)) {
+      showTransientFormError(state.reportDue
+        ? 'Please submit your pending report before signing up again. The report window closes the following Wednesday at 12:05 PM Central.'
+        : state.hasTestPeriodSignup ? 'You are already signed up for this test period. Only one siren may be reserved per test.'
+        : !state.schedule.signupOpen ? 'Signups for the next test open Wednesday at 12:05 PM Central.'
+        : 'This siren is already reserved for the selected test. Please choose another siren.', 'Signup availability');
       return;
     }
-    formState = { type: 'signup', siren, submitting: false };
+    formState = { type: 'signup', siren, submitting: false, testDate: state.schedule.signupTestDate };
     setHeading('🙋', 'Volunteer sign-up', `Siren #${siren.id}`, siren.friendlyName || 'Outdoor warning siren');
 
     document.getElementById('native-form-scroll').innerHTML = `
       <form class="native-form-inner" data-form-type="signup" onsubmit="submitNativeForm(event)" novalidate>
         <div class="native-form-intro">
-          You are volunteering to observe <strong>Siren #${htmlEscape(siren.id)}</strong>. Your name and email come directly from your CERT Members profile, so you do not need to enter them again.
+          You are volunteering to observe <strong>Siren #${htmlEscape(siren.id)}</strong> on <strong>${htmlEscape(CertTestPeriod.displayDate(formState.testDate))} at noon Central</strong>. Your name and email come from your CERT profile.
         </div>
         ${summaryCards(siren, { sirenNote: 'This siren will be tied to your account for reporting.' })}
         <div class="native-form-section">
@@ -230,7 +228,7 @@
   }
 
   function mostRecentWednesdayDate(base = new Date()) {
-    const date = startOfLocalDay(base);
+    const date = parseLocalIsoDate(CertTestPeriod.centralDate(base.getTime()));
     const daysSinceWednesday = (date.getDay() - 3 + 7) % 7;
     date.setDate(date.getDate() - daysSinceWednesday);
     return date;
@@ -254,7 +252,7 @@
   function isValidObservationWednesday(value) {
     const date = parseLocalIsoDate(value);
     if (!date || date.getDay() !== 3) return false;
-    return date.getTime() <= startOfLocalDay().getTime();
+    return value === formState.testDate;
   }
 
   function renderReportCalendar() {
@@ -296,7 +294,7 @@
       const iso = localIsoDate(date);
       const isWednesday = date.getDay() === 3;
       const isFuture = date.getTime() > today.getTime();
-      const selectable = isWednesday && !isFuture;
+      const selectable = isValidObservationWednesday(iso);
       const isSelected = iso === input.value;
       const classes = [
         'report-calendar-day',
@@ -443,13 +441,14 @@
     const siren = findSiren(sirenId, sirenName);
     if (!canCurrentUserReport(siren)) {
       showTransientFormError(
-        'This report is limited to the volunteer currently assigned to this siren. Open the siren assigned to your CERT profile and try again.'
+        'Reporting opens at noon Central on your assigned Wednesday and closes the following Wednesday at 12:05 PM. Please use the siren with a report due under your account.', 'Report availability'
       );
       return;
     }
 
-    formState = { type: 'report', siren, submitting: false };
-    const defaultObservationDate = mostRecentWednesdayIso();
+    const assignment = currentTestPeriodState().reportAssignment;
+    formState = { type: 'report', siren, submitting: false, testDate: assignment.testDate };
+    const defaultObservationDate = assignment.testDate;
     setHeading('📋', 'Siren observation', `Report Siren #${siren.id}`, siren.friendlyName || 'Outdoor warning siren');
     document.getElementById('native-form-scroll').innerHTML = `
       <form class="native-form-inner" data-form-type="report" onsubmit="submitNativeForm(event)" novalidate>
@@ -489,7 +488,7 @@
                     <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
                   </div>
                   <div class="report-calendar-grid" id="report-calendar-days"></div>
-                  <p class="report-calendar-note">Only Wednesdays are selectable. Future dates are unavailable.</p>
+                  <p class="report-calendar-note">This report is for your assigned test date. Only that date is selectable.</p>
                 </div>
               </div>
               <div class="native-field">
@@ -638,6 +637,7 @@
         formType: 'signup',
         sirenId: String(formState.siren?.id || ''),
         sirenName: String(formState.siren?.friendlyName || ''),
+        testDate: formState.testDate,
       };
     }
 
@@ -733,6 +733,10 @@
     clearFormError();
 
     if (form.dataset.formType === 'report') {
+      if (!canCurrentUserReport(formState.siren)) {
+        showFormError('The reporting window has closed or this report is already complete. Return to the map to refresh your assignment.');
+        return;
+      }
       if (!validateReportStep(form, 1, { showErrors: true })) {
         setReportStep(1);
         return;
@@ -805,18 +809,24 @@
         localSiren.signUpNeeded = 'No';
         localSiren.currentSignup = email;
         localSiren.daysSinceSignup = 0;
+        localSiren.lastSignUpDate = CertTestPeriod.displayDate(CertTestPeriod.centralDate(assignmentNow()));
+        localSiren.reservedTestDate = data.testDate;
       }
-      if (typeof markAssignmentPendingReport === 'function') markAssignmentPendingReport(assignedId);
+      if (typeof markAssignmentPendingReport === 'function') markAssignmentPendingReport(assignedId, data.assignmentStatus);
       else if (typeof setAssignedReportMode === 'function') setAssignedReportMode(assignedId);
     }
 
     if (type === 'report') {
-      if (typeof markAssignmentReportComplete === 'function') markAssignmentReportComplete();
+      if (typeof markAssignmentReportComplete === 'function') markAssignmentReportComplete(data.assignmentStatus);
     }
 
     const messages = {
-      signup: ['You’re Signed Up!', `Siren #${htmlEscape(formState.siren?.id || '')} is now your active assignment. Report Mode has been enabled automatically, so only your assigned siren will appear on the map.`],
-      report: ['Report Submitted', 'Thank you. Your observation was added to the siren report sheet. Your assignment is complete, so Report Mode has been released and you may volunteer for another siren.'],
+      signup: ["You're Signed Up!", `Your siren is reserved for ${CertTestPeriod.displayDate(data.testDate)} at noon Central. Reporting will become available when that test starts.`],
+      report: ['Report Submitted', data.assignmentStatus?.canSignup
+        ? 'Thank you for your report. You may now reserve a siren for the next test.'
+        : data.assignmentStatus?.activeAssignment && data.assignmentStatus.activeAssignment.testAt > assignmentNow()
+          ? 'Thank you for your report. Your upcoming test reservation remains in place.'
+          : 'Thank you for your report. Signups for the next test open Wednesday at 12:05 PM Central.'],
       suggestion: ['Suggestion Sent', 'Thank you for helping improve the Frisco Outdoor Warning Siren Map.'],
     };
     const [title, message] = messages[type] || ['Submitted', 'Your response was received.'];
@@ -832,14 +842,14 @@
     formState.submitting = false;
   }
 
-  function showTransientFormError(message) {
+  function showTransientFormError(message, title = 'Assignment required') {
     formState = { type: 'error', siren: null, submitting: false };
-    setHeading('🔒', 'Report access', 'Assignment Required', 'Reports are tied to the signed-in volunteer');
+    setHeading('!', 'Siren assignment', title, 'Frisco CERT');
     document.getElementById('native-form-scroll').innerHTML = `
       <div class="native-form-inner">
         <div class="native-form-success">
           <div class="native-success-icon" style="background:#fff7ed;border-color:#fed7aa;color:#c2410c">!</div>
-          <h3 style="color:#9a3412">Not Your Assignment</h3>
+          <h3 style="color:#9a3412">${htmlEscape(title)}</h3>
           <p>${htmlEscape(message)}</p>
           <button class="native-success-close" type="button" onclick="closeNativeForm({force:true,refresh:false})">Return to Map</button>
         </div>

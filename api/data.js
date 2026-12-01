@@ -6,7 +6,7 @@ const {
 } = require('../lib/session-token');
 const { requireEnv, fetchWholeSheetByTitle } = require('../lib/google-sheets');
 const { findProfileByUsername } = require('../lib/profile-store');
-const { getAssignmentStatus } = require('../lib/assignment-status');
+const { getAssignmentStatus, buildAssignmentStatus, buildSirenAvailability, loadAssignmentData } = require('../lib/assignment-status');
 
 function getResourceName(req) {
   const value = req.query?.resource;
@@ -48,6 +48,17 @@ module.exports = async function handler(req, res) {
       }
       const status = await getAssignmentStatus(profile);
       return res.status(200).json(status);
+    }
+
+    if (resource === 'sirens') {
+      const profile = await findProfileByUsername(session.sub);
+      if (!profile) return res.status(403).json({ error: { message: 'No CERT profile is configured for this login.' } });
+      const data = await loadAssignmentData();
+      const now = Date.now();
+      return res.status(200).json({
+        ...buildSirenAvailability(data.sirenRows, data.signupRows, now),
+        assignmentStatus: buildAssignmentStatus(profile, data, now),
+      });
     }
 
     const sheetTitle = getConfiguredSheet(resource);

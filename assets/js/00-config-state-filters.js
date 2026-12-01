@@ -21,15 +21,11 @@ let wxFabOpen      = false;
 
 // Filter state — matches data-filter attrs; false = hidden
 let activeFilters = { assigned:false, active:true, attention:true, action:true, urgent:true };
-// Once a volunteer has an assignment, lock their map into personal Report Mode.
-// This is intentionally session-local as well as data-driven so the UI locks
-// immediately after a successful sign-up, even if Sheet formulas need a moment.
+// Focus each volunteer on their reserved test or pending report until it is
+// completed or expires at the following Wednesday's 12:05 PM Central deadline.
 let assignedReportSirenId = null;
 let assignedReportSirenSeenAt = 0;
 let assignmentServerStatus = { loaded:false, assignmentLockRequired:null, activeAssignment:null, currentWeekReportSubmitted:false };
-let assignmentLockOverride = null;
-let assignmentLockOverrideAt = 0;
-const ASSIGNMENT_SYNC_GRACE_MS = 90 * 1000;
 // Marker registry for filtering: { sirenId: { marker, category } }
 let markerRegistry = {};
 let filterPanelOpen = false;
@@ -38,7 +34,7 @@ let filterPanelOpen = false;
 function sirenCategory(s){
   const assignedId = currentAssignedSirenId();
   if(assignedId && String(s.id) === String(assignedId)) return 'assigned';
-  if((s.signUpNeeded||'').toLowerCase()!=='yes') return 'assigned';
+  if(!isSirenAvailableForSignup(s)) return 'assigned';
   const d = urgencyDays(s);
   if(d<=7)  return 'active';
   if(d<=14) return 'attention';
@@ -63,91 +59,118 @@ function assignmentIdFromProfile(){
   return match ? match[1] : null;
 }
 
+function assignmentNow(){
+  return Date.now() + (assignmentServerStatus.clockOffset || 0);
+}
+
+function currentTestPeriodState(){
+  const now = assignmentNow();
+  const schedule = CertTestPeriod.schedule(now);
+  const stored = assignmentServerStatus.activeAssignment;
+  const active = stored && now < stored.reportDeadlineAt ? stored : null;
+  const due = assignmentServerStatus.reportAssignment || active;
+  const report = due && !due.reportSubmitted && now >= due.testAt && now < due.reportDeadlineAt ? due : null;
+  const hasSignup = assignmentServerStatus.schedule?.signupTestDate === schedule.signupTestDate
+    ? Boolean(assignmentServerStatus.hasTestPeriodSignup)
+    : Boolean(active && active.testDate === schedule.signupTestDate);
+  return {
+    now, schedule, reportAssignment: report, reportDue: Boolean(report),
+    activeAssignment: report || (hasSignup ? active : null),
+    assignmentLockRequired: hasSignup || Boolean(report),
+    hasTestPeriodSignup: hasSignup,
+    canSignup: assignmentServerStatus.loaded && schedule.signupOpen && !hasSignup && !report,
+  };
+}
+
+function isSirenAvailableForSignup(siren){
+  const schedule = CertTestPeriod.schedule(assignmentNow());
+  if (Object.prototype.hasOwnProperty.call(siren, 'reservedTestDate')) {
+    return siren.reservedTestDate !== schedule.signupTestDate;
+  }
+  return String(siren.signUpNeeded || '').toLowerCase() === 'yes';
+}
+
 function setAssignmentServerStatus(status){
   assignmentServerStatus = {
-    loaded: true,
-    assignmentLockRequired: Boolean(status?.assignmentLockRequired),
-    activeAssignment: status?.activeAssignment || null,
-    currentWeekReportSubmitted: Boolean(status?.currentWeekReportSubmitted),
+    ...status, loaded:true,
+    clockOffset: Number.isFinite(status?.serverNow) ? status.serverNow - Date.now() : 0,
   };
-
-  if(assignmentLockOverride !== null && Date.now() - assignmentLockOverrideAt >= ASSIGNMENT_SYNC_GRACE_MS){
-    assignmentLockOverride = null;
-    assignmentLockOverrideAt = 0;
-  }
+  updateReportReminder();
 }
 
 function effectiveAssignmentLockRequired(){
-  if(assignmentLockOverride !== null && Date.now() - assignmentLockOverrideAt < ASSIGNMENT_SYNC_GRACE_MS){
-    return assignmentLockOverride;
-  }
-  if(assignmentServerStatus.loaded) return Boolean(assignmentServerStatus.assignmentLockRequired);
-  return null;
+  return assignmentServerStatus.loaded ? currentTestPeriodState().assignmentLockRequired : null;
 }
 
-function markAssignmentPendingReport(sirenId){
-  assignmentLockOverride = true;
-  assignmentLockOverrideAt = Date.now();
-  assignmentServerStatus.assignmentLockRequired = true;
-  assignmentServerStatus.activeAssignment = { id:String(sirenId || '') };
-  setAssignedReportMode(sirenId);
+function markAssignmentPendingReport(sirenId, status){
+  if (status) setAssignmentServerStatus(status);
+  else {
+    const schedule = CertTestPeriod.schedule(assignmentNow());
+    setAssignmentServerStatus({
+      serverNow:assignmentNow(), schedule, hasTestPeriodSignup:true,
+      activeAssignment:{ id:String(sirenId), ...CertTestPeriod.testWindow(schedule.signupTestDate), reportSubmitted:false },
+    });
+  }
+  syncAssignedReportMode(typeof allSirens !== 'undefined' ? allSirens : []);
 }
 
-function markAssignmentReportComplete(){
-  assignmentLockOverride = false;
-  assignmentLockOverrideAt = Date.now();
-  assignmentServerStatus.assignmentLockRequired = false;
-  assignmentServerStatus.currentWeekReportSubmitted = true;
-  assignedReportSirenId = null;
-  assignedReportSirenSeenAt = 0;
-  activeFilters = { assigned:false, active:true, attention:true, action:true, urgent:true };
-  syncFilterRows();
-  applyFilters();
-  updateFilterBtnState();
+function markAssignmentReportComplete(status){
+  if (status) setAssignmentServerStatus(status);
+  else {
+    if (assignmentServerStatus.activeAssignment) assignmentServerStatus.activeAssignment.reportSubmitted = true;
+    assignmentServerStatus.reportAssignment = null;
+    assignmentServerStatus.reportDue = false;
+  }
+  syncAssignedReportMode(typeof allSirens !== 'undefined' ? allSirens : []);
+  updateReportReminder();
 }
 
-function detectAssignedSirenId(sirens){
-  const email = assignmentProfileEmail();
-  const lockRequired = effectiveAssignmentLockRequired();
+function detectAssignedSirenId(){
+  const state = currentTestPeriodState();
+  return state.assignmentLockRequired ? String(state.activeAssignment?.id || '') || null : null;
+}
 
-  // Once the server confirms the latest assignment has been completed by a
-  // report, do not re-lock merely because Sheet formulas still show the email.
-  if(lockRequired === false){
-    assignedReportSirenId = null;
-    assignedReportSirenSeenAt = 0;
-    return null;
-  }
+function updateReportReminder(){
+  const banner = document.getElementById('report-reminder');
+  if (!banner) return;
+  const state = currentTestPeriodState();
+  banner.hidden = !state.reportDue || !window.currentUserProfile;
+  if (banner.hidden) return;
+  const assignment = state.reportAssignment;
+  const deadline = new Intl.DateTimeFormat('en-US', {
+    timeZone:'America/Chicago', month:'short', day:'numeric',
+  }).format(new Date(assignment.reportDeadlineAt));
+  document.getElementById('report-reminder-text').textContent =
+    `When you have a moment, please report on Siren #${assignment.id} for the ${CertTestPeriod.displayDate(assignment.testDate)} test. You have until ${deadline} at 12:05 PM Central.`;
+  document.getElementById('report-reminder-button').onclick = () => openReportForm(assignment.id, assignment.friendlyName || '');
+}
 
-  if(lockRequired === true && assignmentServerStatus.activeAssignment?.id){
-    assignedReportSirenId = String(assignmentServerStatus.activeAssignment.id);
-    assignedReportSirenSeenAt = Date.now();
-    return assignedReportSirenId;
-  }
-
-  // The live siren data is authoritative once it is available.
-  if(email && Array.isArray(sirens) && sirens.length){
-    const match = sirens.find(s => String(s.currentSignup || '').trim().toLowerCase() === email);
-    if(match){
-      assignedReportSirenId = String(match.id);
-      assignedReportSirenSeenAt = Date.now();
-      return assignedReportSirenId;
+let lastTestPeriodSignature = '';
+function syncTestPeriodUi(){
+  if (!assignmentServerStatus.loaded) return;
+  const state = currentTestPeriodState();
+  const signature = [state.schedule.signupTestDate, state.schedule.signupOpen, state.reportDue,
+    state.activeAssignment?.id, state.activeAssignment?.testDate].join('|');
+  updateReportReminder();
+  if (signature === lastTestPeriodSignature) return;
+  const previous = lastTestPeriodSignature;
+  lastTestPeriodSignature = signature;
+  syncAssignedReportMode(typeof allSirens !== 'undefined' ? allSirens : []);
+  if (typeof allSirens !== 'undefined') {
+    for (const siren of allSirens) {
+      const entry = markerRegistry[siren.id];
+      if (!entry) continue;
+      entry.category = sirenCategory(siren);
+      entry.marker.setPopupContent(buildPopup(siren, sirenColor(siren)));
     }
-
-    // Immediately after signup the Sign Ups append can land a little before
-    // formulas/currentSignup refresh. Preserve the local lock briefly so the
-    // user cannot see or reserve another siren during that propagation window.
-    if(assignedReportSirenId && Date.now() - assignedReportSirenSeenAt < ASSIGNMENT_SYNC_GRACE_MS){
-      return String(assignedReportSirenId);
-    }
-
-    assignedReportSirenId = null;
-    assignedReportSirenSeenAt = 0;
-    return null;
+    applyFilters();
   }
-
-  // Fallback for the short period before siren data is loaded.
-  return assignedReportSirenId || assignmentIdFromProfile();
+  if (previous && typeof softRefresh === 'function' && window.currentUserProfile) softRefresh();
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) syncTestPeriodUi();
+});
 
 function syncFilterRows(){
   document.querySelectorAll('#filter-panel .fp-row').forEach(r=>{
@@ -177,6 +200,8 @@ function syncAssignedReportMode(sirens){
   if(assignedId){
     setAssignedReportMode(assignedId);
   } else if(hadAssignment){
+    assignedReportSirenId = null;
+    assignedReportSirenSeenAt = 0;
     activeFilters = { assigned:false, active:true, attention:true, action:true, urgent:true };
     syncFilterRows();
     applyFilters();
@@ -188,9 +213,10 @@ function syncAssignedReportMode(sirens){
 function clearAssignedReportMode(){
   assignedReportSirenId = null;
   assignedReportSirenSeenAt = 0;
-  assignmentLockOverride = null;
-  assignmentLockOverrideAt = 0;
   assignmentServerStatus = { loaded:false, assignmentLockRequired:null, activeAssignment:null, currentWeekReportSubmitted:false };
+  lastTestPeriodSignature = '';
+  const reminder = document.getElementById('report-reminder');
+  if(reminder) reminder.hidden = true;
   activeFilters = { assigned:false, active:true, attention:true, action:true, urgent:true };
   syncFilterRows();
   updateFilterBtnState();

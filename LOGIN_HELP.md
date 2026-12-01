@@ -1,5 +1,7 @@
 # Login help update
 
+The project also includes the weekly signup and reporting rules described in [TEST_PERIODS.md](TEST_PERIODS.md).
+
 The sign in page now includes:
 
 * **Find Username** beside the username label. The expandable email form checks `EmailAddress` against `Username` in the `CERT Members` tab (GID `1506659451`). A single result fills the username field. If one email has multiple usernames, all matching usernames are shown so the volunteer can choose.

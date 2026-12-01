@@ -6,12 +6,21 @@ function maskEmail(email){
   return email.slice(0, 4) + '***' + email[email.length - 1];
 }
 
+function activityDateLabel(value, days){
+  const date = CertTestPeriod.parseDate(value);
+  if (!date) return 'No activity recorded';
+  if (date > CertTestPeriod.centralDate(assignmentNow())) return `Scheduled for ${CertTestPeriod.displayDate(date)}`;
+  const age = Math.max(0, Number(days) || 0);
+  return `${age === 0 ? 'Today' : `${age} ${age === 1 ? 'day' : 'days'} ago`} (${CertTestPeriod.displayDate(date)})`;
+}
+
 function buildPopup(siren, color){
   const sLow   = (siren.status||'').toLowerCase();
   const assignedId = typeof currentAssignedSirenId === 'function' ? currentAssignedSirenId() : '';
   const isMyAssignment = Boolean(assignedId && String(siren.id) === String(assignedId))
     || (typeof canCurrentUserReport === 'function' && canCurrentUserReport(siren));
-  const needsSU= (siren.signUpNeeded||'').toLowerCase()==='yes' && !isMyAssignment;
+  const periodState = currentTestPeriodState();
+  const needsSU= isSirenAvailableForSignup(siren) && !isMyAssignment;
   const ul     = urgencyLabel(siren);
   const mapsUrl= `https://www.google.com/maps?q=${siren.lat},${siren.lng}`;
   const imgSrc = driveImgSrc(siren.imageUrl,'w400');
@@ -46,7 +55,7 @@ function buildPopup(siren, color){
           <div class="popup-row"><span class="popup-label">System</span><span class="popup-value">${esc(siren.systemName)}</span></div>
           <div class="popup-row"><span class="popup-label">Status</span><span class="popup-value"><span class="popup-badge ${badgeCls}">${esc(siren.status)}</span></span></div>
           <div class="popup-row"><span class="popup-label">Last Tested</span><span class="popup-value">${esc(siren.lastTested)}</span></div>
-          <div class="popup-row"><span class="popup-label">Next Test</span><span class="popup-value">${esc(siren.nextTest)}</span></div>
+          <div class="popup-row"><span class="popup-label">Next Test</span><span class="popup-value">${esc(CertTestPeriod.displayDate(periodState.schedule.signupTestDate))} at noon Central</span></div>
           <div class="popup-row"><span class="popup-label">Coordinates</span><span class="popup-value">${Number(siren.lat).toFixed(5)}, ${Number(siren.lng).toFixed(5)}</span></div>
         </div>
         ${photoHtml}
@@ -59,15 +68,19 @@ function buildPopup(siren, color){
           <div class="urgency-dot" style="background:${ul.color};"></div>
           <span>${ul.text}</span>
         </div>
-        <div class="popup-row"><span class="popup-label">Sign-up</span><span class="popup-value">${siren.daysSinceSignup} days ago &nbsp;(${esc(siren.lastSignUpDate)})</span></div>
-        <div class="popup-row"><span class="popup-label">Last Visit</span><span class="popup-value">${siren.daysSinceVisit} days ago &nbsp;(${esc(siren.lastVisitDate)})</span></div>`;
+        <div class="popup-row"><span class="popup-label">Sign-up</span><span class="popup-value">${esc(activityDateLabel(siren.lastSignUpDate, siren.daysSinceSignup))}</span></div>
+        <div class="popup-row"><span class="popup-label">Last Visit</span><span class="popup-value">${esc(activityDateLabel(siren.lastVisitDate, siren.daysSinceVisit))}</span></div>`;
   } else {
     const masked = maskEmail(siren.currentSignup);
     const reportName = inlineArg(siren.friendlyName);
     h+=`<div class="assigned-chip">✅ <span>${isMyAssignment ? 'Your Assignment' : `Assigned: <strong>${esc(masked)}</strong>`}</span></div>
-        <div class="popup-row"><span class="popup-label">Last Sign Up</span><span class="popup-value">${siren.daysSinceSignup} days ago &nbsp;(${esc(siren.lastSignUpDate)})</span></div>`;
+        <div class="popup-row"><span class="popup-label">Last Sign Up</span><span class="popup-value">${esc(activityDateLabel(siren.lastSignUpDate, siren.daysSinceSignup))}</span></div>`;
     if(isMyAssignment){
-      h+=`<button class="popup-btn popup-btn-report" onclick="openReportForm('${inlineArg(siren.id)}','${reportName}')">📋 Report on This Siren</button>`;
+      const assignment = periodState.activeAssignment;
+      const reportReady = typeof canCurrentUserReport === 'function' && canCurrentUserReport(siren);
+      h+=`<div class="popup-row"><span class="popup-label">Your Test</span><span class="popup-value">${esc(CertTestPeriod.displayDate(assignment?.testDate))} at noon Central</span></div>`;
+      h+=`<button class="popup-btn popup-btn-report" ${reportReady ? `onclick="openReportForm('${inlineArg(siren.id)}','${reportName}')"` : 'disabled aria-disabled="true"'}>Report on This Siren</button>`;
+      if(!reportReady) h+=`<div class="popup-report-note">${assignment?.reportSubmitted ? 'Report received. The next signup period opens Wednesday at 12:05 PM Central.' : 'Reporting opens at noon Central on your assigned test date.'}</div>`;
     } else {
       h+=`<div class="popup-report-note">🔒 Reporting is available to the assigned volunteer.</div>`;
     }
@@ -83,7 +96,8 @@ function buildPopup(siren, color){
 
   if(needsSU){
     const sn=inlineArg(siren.friendlyName);
-    h+=`<button class="popup-btn popup-btn-green" onclick="openForm('${inlineArg(siren.id)}','${sn}')">🙋 Volunteer for This Siren</button>`;
+    h+=`<button class="popup-btn popup-btn-green" ${periodState.canSignup ? `onclick="openForm('${inlineArg(siren.id)}','${sn}')"` : 'disabled aria-disabled="true"'}>Volunteer for This Siren</button>`;
+    if(!periodState.schedule.signupOpen) h+=`<div class="popup-report-note">Signups for the next test open Wednesday at 12:05 PM Central.</div>`;
   }
 
   h+=`</div></div>`;

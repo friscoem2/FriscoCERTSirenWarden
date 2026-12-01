@@ -93,6 +93,12 @@
     .popup-btn-maps:visited,.popup-btn-maps:hover,.popup-btn-maps:link { color:white !important; }
     .popup-footer { padding:0 11px 10px; flex-shrink:0; background:white; }
 
+.popup-btn:disabled { background:#e5e7eb; color:#6b7280; cursor:not-allowed; box-shadow:none; }
+.popup-btn:disabled:active { transform:none; }
+#report-reminder { position:fixed; top:calc(var(--header-h) + 48px); left:50%; transform:translateX(-50%); z-index:635; width:min(480px,calc(100% - 32px)); padding:12px 14px; border:1px solid #fcd34d; border-radius:12px; background:#fffbeb; color:#78350f; box-shadow:var(--sh-sm); font-size:12px; line-height:1.5; }
+#report-reminder[hidden] { display:none; }
+#report-reminder-button { display:block; margin-top:8px; padding:8px 12px; border:0; border-radius:8px; background:var(--cert-green); color:white; font:inherit; font-weight:600; cursor:pointer; }
+#report-reminder-button:focus-visible { outline:2px solid #78350f; outline-offset:3px; }
 .popup-report-note {
   margin-top: 10px;
   padding: 10px 12px;

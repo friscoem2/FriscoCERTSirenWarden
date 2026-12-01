@@ -1,0 +1,304 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { execFileSync } = require('node:child_process');
+const period = require('../assets/js/siren-schedule');
+const assignments = require('../lib/assignment-status');
+const root = path.resolve(__dirname, '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+const at = value => Date.parse(value);
+const member = { Username: 'VolunteerA', EmailAddress: 'member@example.test', FirstName: 'Test', LastName: 'Volunteer' };
+const other = { Username: 'VolunteerB', EmailAddress: 'other@example.test' };
+const signup = (timestamp = '11/30/2026, 5:00:00 PM', siren = '1', user = member) =>
+  [timestamp, 'Test Volunteer', `${siren} - Main Street`, user.EmailAddress, user.Username, siren, 'Main Street'];
+const report = (date = '12/2/2026', timestamp = '12/2/2026, 12:01:00 PM', siren = '1', user = member) =>
+  [timestamp, 'Test Volunteer', user.EmailAddress, `${siren} - Main Street`, date, 'Yes', 'No', '', '', user.Username, siren, 'Main Street'];
+function fixture(signups = [signup()], reports = []) {
+  const siren = Array(23).fill('');
+  Object.assign(siren, { 0:'1', 1:'Main Street', 2:'1 - Main Street', 3:'33.1', 4:'-96.8', 5:'Active',
+    8:'No', 9:'-2', 10:'12/2/2026', 17:member.EmailAddress });
+  const second = [...siren]; second[0] = '2';
+  return { sirenRows: [['ID'], siren, second], signupRows: [['Timestamp'], ...signups], reportRows: [['Timestamp'], ...reports] };
+}
+const status = (time, data = fixture(), user = member) => assignments.buildAssignmentStatus(user, data, at(time));
+
+test('Central schedule changes precisely at noon and 12:05 PM in winter and summer', () => {
+  for (const [date, hour] of [['2026-12-02', '18'], ['2026-07-08', '17']]) {
+    const noon = at(`${date}T${hour}:00:00Z`);
+    assert.equal(period.schedule(noon - 1).signupOpen, true);
+    assert.equal(period.schedule(noon).signupOpen, false);
+    assert.equal(period.schedule(noon + 299999).signupTestDate, date);
+    assert.equal(period.schedule(noon + 300000).signupOpen, true);
+    assert.notEqual(period.schedule(noon + 300000).signupTestDate, date);
+  }
+});
+
+test('report deadlines honor Central daylight saving changes instead of a fixed UTC offset', () => {
+  const spring = period.testWindow('2026-03-04');
+  assert.equal(spring.testAt, at('2026-03-04T18:00:00Z'));
+  assert.equal(spring.reportDeadlineAt, at('2026-03-11T17:05:00Z'));
+  const fall = period.testWindow('2026-10-28');
+  assert.equal(fall.testAt, at('2026-10-28T17:00:00Z'));
+  assert.equal(fall.reportDeadlineAt, at('2026-11-04T18:05:00Z'));
+});
+
+test('sheet timestamps are interpreted in Central time and invalid calendar dates are rejected', () => {
+  assert.equal(period.parseSheetTimestamp('11/30/2026, 5:15:00 PM'), at('2026-11-30T23:15:00Z'));
+  assert.equal(period.parseSheetTimestamp('7/6/2026, 11:30:00 AM'), at('2026-07-06T16:30:00Z'));
+  assert.equal(period.parseDate('2026-02-30'), '');
+  assert.equal(period.parseDate('12/2/2026'), '2026-12-02');
+  assert.throws(() => period.testWindow('2026-12-03'), /Wednesday/);
+});
+
+test('scheduling is unchanged when the server or browser is in another timezone', () => {
+  const script = "const p=require('./assets/js/siren-schedule'); process.stdout.write(JSON.stringify([p.schedule(Date.parse('2026-12-02T18:05:00Z')),p.testWindow('2026-03-04')]));";
+  const values = ['UTC', 'Asia/Tokyo', 'America/Los_Angeles'].map(TZ =>
+    execFileSync(process.execPath, ['-e', script], { cwd:root, env:{ ...process.env, TZ }, encoding:'utf8' }));
+  assert.equal(values[0], values[1]);
+  assert.equal(values[1], values[2]);
+});
+
+test('upcoming assignment blocks another signup and cannot be reported before the noon test', () => {
+  const before = status('2026-12-02T17:59:59Z');
+  assert.equal(before.hasTestPeriodSignup, true);
+  assert.equal(before.canSignup, false);
+  assert.equal(before.reportAvailable, false);
+  assert.equal(before.activeAssignment.testDate, '2026-12-02');
+  const noon = status('2026-12-02T18:00:00Z');
+  assert.equal(noon.reportAvailable, true);
+  assert.equal(noon.reportDue, true);
+});
+
+test('pending report keeps the user focused after signup rollover, until submission or next Wednesday 12:05', () => {
+  assert.equal(status('2026-12-02T18:05:00Z').canSignup, false);
+  assert.equal(status('2026-12-09T18:04:59Z').reportDue, true);
+  const expired = status('2026-12-09T18:05:00Z');
+  assert.equal(expired.reportDue, false);
+  assert.equal(expired.assignmentLockRequired, false);
+  assert.equal(expired.canSignup, true);
+  const staleProfile = { ...member, 'Current Assignment':'Siren #1' };
+  assert.equal(status('2026-12-09T18:05:00Z', fixture([], []), staleProfile).canSignup, true);
+});
+
+test('a report frees the volunteer for the next period but never permits a second signup for the same test', () => {
+  const data = fixture([signup()], [report()]);
+  const beforeRollover = status('2026-12-02T18:04:59Z', data);
+  assert.equal(beforeRollover.reportDue, false);
+  assert.equal(beforeRollover.hasTestPeriodSignup, true);
+  assert.equal(beforeRollover.canSignup, false);
+  const nextPeriod = status('2026-12-02T18:05:00Z', data);
+  assert.equal(nextPeriod.canSignup, true);
+});
+
+test('reports match the volunteer, siren and exact test date', () => {
+  for (const wrong of [report('11/25/2026'), report('12/2/2026', undefined, '2'), report('12/2/2026', undefined, '1', other)]) {
+    assert.equal(status('2026-12-03T18:00:00Z', fixture([signup()], [wrong])).reportDue, true);
+  }
+  assert.equal(status('2026-12-03T18:00:00Z', fixture([signup()], [report()]), { ...member, Username:'volunteera', EmailAddress:'MEMBER@EXAMPLE.TEST' }).reportDue, false);
+});
+
+test('an existing signup for the newly opened test is retained at 12:05', () => {
+  const data = fixture([signup('12/2/2026, 12:03:00 PM')]);
+  const result = status('2026-12-02T18:05:00Z', data);
+  assert.equal(result.activeAssignment.testDate, '2026-12-09');
+  assert.equal(result.hasTestPeriodSignup, true);
+  assert.equal(result.canSignup, false);
+});
+
+test('siren availability ignores stale sheet formulas and resets reservations by test period', () => {
+  const data = fixture();
+  const before = assignments.buildSirenAvailability(data.sirenRows, data.signupRows, at('2026-12-02T18:04:59Z'));
+  assert.equal(before.values[1][8], 'No');
+  assert.equal(before.values[2][8], 'Yes');
+  const after = assignments.buildSirenAvailability(data.sirenRows, data.signupRows, at('2026-12-02T18:05:00Z'));
+  assert.equal(after.values[1][8], 'Yes');
+  assert.equal(after.values[1][17], '');
+  assert.equal(data.sirenRows[1][8], 'No');
+  const booked = fixture([signup(), signup('12/2/2026, 12:05:00 PM', '1', other)]);
+  const reserved = assignments.buildSirenAvailability(booked.sirenRows, booked.signupRows, at('2026-12-02T18:06:00Z'));
+  assert.equal(reserved.values[1][8], 'No');
+  assert.equal(reserved.values[1][17], other.EmailAddress);
+});
+
+test('last signup displays the actual submission date and never negative ages for a scheduled test', () => {
+  const data = fixture();
+  const result = assignments.buildSirenAvailability(data.sirenRows, data.signupRows, at('2026-11-30T23:01:00Z'));
+  assert.equal(result.values[1][9], 0);
+  assert.equal(result.values[1][10], '11/30/2026');
+});
+
+function fakeDate(clock) {
+  return class extends Date {
+    constructor(...args) { super(...(args.length ? args : [clock.now])); }
+    static now() { return clock.now; }
+  };
+}
+function formsApi(time, data) {
+  const clock = { now:at(time) };
+  const writes = [];
+  const deps = {
+    '../lib/session-token': { SESSION_COOKIE_NAME:'session', parseCookies:() => ({}), verifySessionToken:() => ({ sub:member.Username }) },
+    '../lib/profile-store': { findProfileByUsername:async () => member },
+    '../lib/google-sheets': {},
+    '../lib/google-sheets-write': {
+      isWriteConfigurationPresent:() => true,
+      appendSheetRow:async (sheet, row) => {
+        writes.push({ sheet, row });
+        data[sheet === 'Sign Ups' ? 'signupRows' : 'reportRows'].push(row);
+        return { updatedRows:1 };
+      },
+    },
+    '../lib/assignment-status': { ...assignments, loadAssignmentData:async () => structuredClone(data) },
+    '../assets/js/siren-schedule':period,
+    crypto:require('node:crypto'),
+  };
+  const sandbox = { module:{ exports:{} }, require:name => {
+    assert.ok(name in deps, `Unexpected dependency ${name}`); return deps[name];
+  }, Date:fakeDate(clock), process:{ env:{ SIREN_SHEET_NAME:'Siren Locations' } }, console:{ error() {} } };
+  vm.runInNewContext(read('api/forms.js'), sandbox);
+  return { writes, clock, async submit(body) {
+    const res = { headers:{}, setHeader(name, value) { this.headers[name] = value; }, status(code) { this.code = code; return this; }, json(value) { this.body = value; return this; } };
+    await sandbox.module.exports({ method:'POST', headers:{}, body }, res);
+    return res;
+  } };
+}
+
+test('server rejects early and wrong-date reports even when requests bypass the disabled button', async () => {
+  const early = formsApi('2026-12-02T17:59:59Z', fixture());
+  const denied = await early.submit({ formType:'report', sirenId:'1', observationDate:'2026-12-02', heardSiren:'Yes', damageOverall:'No' });
+  assert.equal(denied.code, 403);
+  assert.match(denied.body.error.message, /opens at noon Central/);
+  assert.equal(early.writes.length, 0);
+  const wrongDate = formsApi('2026-12-02T18:01:00Z', fixture());
+  assert.equal((await wrongDate.submit({ formType:'report', sirenId:'1', observationDate:'2026-11-25', heardSiren:'Yes', damageOverall:'No' })).code, 400);
+  assert.equal(wrongDate.writes.length, 0);
+});
+
+test('server blocks a duplicate same-period signup and a stale form crossing the weekly reset', async () => {
+  const app = formsApi('2026-11-30T23:00:00Z', fixture([]));
+  const body = { formType:'signup', sirenId:'1', testDate:'2026-12-02' };
+  assert.equal((await app.submit(body)).code, 201);
+  assert.equal((await app.submit({ ...body, sirenId:'2' })).code, 409);
+  assert.equal(app.writes.length, 1);
+  const stale = formsApi('2026-12-02T18:05:00Z', fixture([]));
+  const denied = await stale.submit(body);
+  assert.equal(denied.code, 409);
+  assert.match(denied.body.error.message, /period changed/);
+  assert.equal(stale.writes.length, 0);
+});
+
+test('report may be filed for its original test while the same siren is reserved by someone else for next week', async () => {
+  const data = fixture([signup(), signup('12/2/2026, 12:05:00 PM', '1', other)]);
+  const app = formsApi('2026-12-09T18:04:59Z', data);
+  const accepted = await app.submit({ formType:'report', sirenId:'1', observationDate:'2026-12-02', heardSiren:'Yes', damageOverall:'No' });
+  assert.equal(accepted.code, 201);
+  assert.equal(app.writes[0].row[4], '12/2/2026');
+  assert.equal(app.writes[0].row[9], member.Username);
+  assert.equal(accepted.body.assignmentStatus.canSignup, false); // The next period opens one second later.
+});
+
+test('expired reports cannot be submitted and missing reports stop blocking new signups at the deadline', async () => {
+  const app = formsApi('2026-12-09T18:05:00Z', fixture());
+  const denied = await app.submit({ formType:'report', sirenId:'1', observationDate:'2026-12-02', heardSiren:'Yes', damageOverall:'No' });
+  assert.equal(denied.code, 403);
+  assert.equal(app.writes.length, 0);
+  const accepted = await app.submit({ formType:'signup', sirenId:'2', testDate:'2026-12-16' });
+  assert.equal(accepted.code, 201);
+  assert.equal(accepted.body.assignmentStatus.activeAssignment.testDate, '2026-12-16');
+});
+
+function browser(time, data = fixture()) {
+  const clock = { now:at(time) };
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) {
+      const classes = new Set();
+      elements.set(id, { hidden:false, value:'', textContent:'', innerHTML:'', style:{ setProperty() {} },
+        classList:{ add:val => classes.add(val), remove:val => classes.delete(val), contains:val => classes.has(val), toggle(val, on) { if (on) classes.add(val); else classes.delete(val); } },
+        setAttribute() {}, querySelector:() => null, addEventListener() {}, scrollIntoView() {}, scrollTo() {}, focus() {},
+      });
+    }
+    return elements.get(id);
+  };
+  const ctx = vm.createContext({ Date:fakeDate(clock), CertTestPeriod:period, currentUserProfile:member,
+    innerHeight:800, addEventListener() {}, requestAnimationFrame:fn => fn(), setTimeout() {},
+    document:{ hidden:false, getElementById:element, querySelector:() => null, querySelectorAll:() => [], addEventListener() {}, documentElement:{ style:{ setProperty() {} } }, body:{ style:{} } },
+    urgencyLabel:() => null, driveImgSrc:() => '', sirenColor:() => '#6b7280', allSirens:[],
+  });
+  ctx.window = ctx;
+  vm.runInContext(read('assets/js/00-config-state-filters.js'), ctx);
+  vm.runInContext(read('assets/js/03-popups-reports-location.js'), ctx);
+  vm.runInContext(read('assets/js/10-native-forms.js'), ctx);
+  const siren = { id:'1', friendlyName:'Main Street', lat:33.1, lng:-96.8, status:'Active', currentSignup:member.EmailAddress,
+    daysSinceSignup:-2, lastSignUpDate:'12/2/2026', reservedTestDate:'2026-12-02' };
+  ctx.allSirens.push(siren);
+  ctx.setAssignmentServerStatus(assignments.buildAssignmentStatus(member, data, clock.now));
+  return { ctx, clock, element, siren };
+}
+
+test('browser greys out report button before noon and activates it at noon without reloading', () => {
+  const app = browser('2026-12-02T17:59:59Z');
+  const early = app.ctx.buildPopup(app.siren, '#6b7280');
+  assert.match(early, /popup-btn-report" disabled/);
+  assert.doesNotMatch(early, /-2 days ago/);
+  assert.match(early, /Today \(12\/2\/2026\)/);
+  const monday = browser('2026-11-30T23:01:00Z');
+  assert.match(monday.ctx.buildPopup(monday.siren, '#6b7280'), /Scheduled for 12\/2\/2026/);
+  app.ctx.openReportForm('1');
+  assert.match(app.element('native-form-scroll').innerHTML, /Reporting opens at noon Central/);
+  app.clock.now = at('2026-12-02T18:00:00Z');
+  const open = app.ctx.buildPopup(app.siren, '#6b7280');
+  assert.match(open, /popup-btn-report" onclick=/);
+  app.ctx.updateReportReminder();
+  assert.equal(app.element('report-reminder').hidden, false);
+  assert.match(app.element('report-reminder-text').textContent, /Dec 9 at 12:05 PM Central/);
+});
+
+test('report opened the following Wednesday uses the assigned test date, not the new Wednesday date', () => {
+  const app = browser('2026-12-09T18:01:00Z');
+  app.ctx.openReportForm('1');
+  assert.match(app.element('native-form-scroll').innerHTML, /name="observationDate" type="hidden" value="2026-12-02"/);
+});
+
+test('open browser releases expired assignment and removes report reminder at Wednesday 12:05', () => {
+  const app = browser('2026-12-09T18:04:59Z');
+  let refreshes = 0; app.ctx.softRefresh = () => { refreshes++; };
+  app.ctx.syncTestPeriodUi();
+  assert.equal(app.ctx.currentAssignedSirenId(), '1');
+  app.clock.now += 1000;
+  app.ctx.syncTestPeriodUi();
+  assert.equal(app.ctx.currentAssignedSirenId(), null);
+  assert.equal(app.ctx.currentTestPeriodState().canSignup, true);
+  assert.equal(app.element('report-reminder').hidden, true);
+  assert.equal(app.ctx.isSirenAvailableForSignup(app.siren), true);
+  assert.equal(refreshes, 1);
+});
+
+test('siren API returns availability and assignment status from the same weekly snapshot', async () => {
+  const now = at('2026-12-02T18:05:00Z');
+  const data = fixture();
+  const deps = {
+    '../lib/session-token':{ SESSION_COOKIE_NAME:'session', parseCookies:() => ({}), verifySessionToken:() => ({ sub:member.Username }) },
+    '../lib/google-sheets':{},
+    '../lib/profile-store':{ findProfileByUsername:async () => member },
+    '../lib/assignment-status':{ ...assignments, loadAssignmentData:async () => data },
+  };
+  const ctx = { module:{ exports:{} }, require:name => deps[name], Date:fakeDate({ now }), console:{ error() {} } };
+  vm.runInNewContext(read('api/data.js'), ctx);
+  const res = { setHeader() {}, status(code) { this.code = code; return this; }, json(value) { this.body = value; return this; } };
+  await ctx.module.exports({ method:'GET', headers:{}, query:{ resource:'sirens' } }, res);
+  assert.equal(res.code, 200);
+  assert.equal(res.body.values[1][8], 'Yes');
+  assert.equal(res.body.assignmentStatus.reportDue, true);
+  assert.equal(res.body.assignmentStatus.canSignup, false);
+  assert.equal(res.body.serverNow, res.body.assignmentStatus.serverNow);
+  assert.equal(res.body.schedule.signupTestDate, '2026-12-09');
+});
+
+test('all browser scripts compile together in their actual HTML order', () => {
+  const files = [...read('index.html').matchAll(/<script src="(assets\/js\/[^\"]+)"/g)].map(match => match[1]);
+  assert.ok(files.indexOf('assets/js/siren-schedule.js') < files.indexOf('assets/js/00-config-state-filters.js'));
+  new vm.Script(files.map(read).join('\n;\n'));
+});

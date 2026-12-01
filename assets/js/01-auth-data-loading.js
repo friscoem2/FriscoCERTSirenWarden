@@ -380,22 +380,19 @@ async function fetchProtectedData(resource){
 function startLoad(){
   hideError();
   showLoadingScreen();
-  Promise.all([
-    fetchProtectedData('sirens'),
-    fetchProtectedData('assignment-status'),
-  ])
-    .then(([d, assignmentStatus])=>{
+  fetchProtectedData('sirens')
+    .then(d=>{
       const rows=d.values||[];
       if(rows.length<2) throw new Error('No data rows found.');
-      if(typeof setAssignmentServerStatus === 'function') setAssignmentServerStatus(assignmentStatus);
-      initMap(rowsToSirens(rows));
+      if(typeof setAssignmentServerStatus === 'function') setAssignmentServerStatus(d.assignmentStatus);
+      initMap(rowsToSirens(rows, d.availability));
     })
     .catch(err=>{
       if (sessionExpiresAt) showError(err.message);
     });
 }
 
-function rowsToSirens(rows){
+function rowsToSirens(rows, availability = {}){
   return rows.slice(1).filter(r=>r[0]).map(r=>({
     id:             r[0],
     friendlyName:   r[1]  ||'TBD',
@@ -415,6 +412,8 @@ function rowsToSirens(rows){
     population:     parseInt(String(r[15]||'0').replace(/,/g,''))||0,
     imageUrl:       r[16] ||'',
     currentSignup:  r[17] ||'',
+    reservedTestDate: availability[r[0]]?.testDate || '',
+    lastSignupAt: availability[r[0]]?.lastSignupAt || 0,
   }));
 }
 
@@ -434,14 +433,14 @@ function driveImgSrc(url, size){
    URGENCY
    ===================================================== */
 function urgencyDays(s){
-  const a=isNaN(s.daysSinceSignup)?9999:s.daysSinceSignup;
-  const b=isNaN(s.daysSinceVisit) ?9999:s.daysSinceVisit;
+  const a=isNaN(s.daysSinceSignup)?9999:Math.max(0, s.daysSinceSignup);
+  const b=isNaN(s.daysSinceVisit) ?9999:Math.max(0, s.daysSinceVisit);
   return Math.min(a,b);
 }
 function sirenColor(s){
   const assignedId = typeof currentAssignedSirenId === 'function' ? currentAssignedSirenId() : '';
   if(assignedId && String(s.id) === String(assignedId)) return '#6b7280';
-  if((s.signUpNeeded||'').toLowerCase()!=='yes') return '#6b7280';
+  if(!isSirenAvailableForSignup(s)) return '#6b7280';
   const d=urgencyDays(s);
   if(d<=7)  return '#10b981';
   if(d<=14) return '#f59e0b';
@@ -451,7 +450,7 @@ function sirenColor(s){
 function urgencyLabel(s){
   const assignedId = typeof currentAssignedSirenId === 'function' ? currentAssignedSirenId() : '';
   if(assignedId && String(s.id) === String(assignedId)) return null;
-  if((s.signUpNeeded||'').toLowerCase()!=='yes') return null;
+  if(!isSirenAvailableForSignup(s)) return null;
   const d=urgencyDays(s);
   if(d<=7)  return{text:'Recent Activity ✓',      bg:'#d1fae5',color:'#065f46'};
   if(d<=14) return{text:'Needs Attention',          bg:'#fef3c7',color:'#92400e'};

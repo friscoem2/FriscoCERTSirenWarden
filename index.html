@@ -73,6 +73,10 @@
         </svg>
       </button>
     </div>
+    <aside id="report-reminder" role="status" aria-live="polite" hidden>
+      <span id="report-reminder-text"></span>
+      <button id="report-reminder-button" type="button">Submit report</button>
+    </aside>
     <div id="filter-panel">
       <div class="fp-title">Filter Sirens <button onclick="resetFilters()">Reset</button></div>
       <div class="fp-row" data-filter="assigned"  onclick="toggleFilter(this)">
@@ -319,6 +323,7 @@
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="assets/js/siren-schedule.js"></script>
 <script src="assets/js/00-config-state-filters.js"></script>
 <script src="assets/js/01-auth-data-loading.js"></script>
 <script src="assets/js/02-map-markers.js"></script>

@@ -7,7 +7,8 @@ const {
 const { findProfileByUsername } = require('../lib/profile-store');
 const { fetchWholeSheetByTitle } = require('../lib/google-sheets');
 const { appendSheetRow, isWriteConfigurationPresent } = require('../lib/google-sheets-write');
-const { getAssignmentStatus } = require('../lib/assignment-status');
+const { loadAssignmentData, buildAssignmentStatus, buildSirenAvailability } = require('../lib/assignment-status');
+const testPeriod = require('../assets/js/siren-schedule');
 const crypto = require('crypto');
 
 const FORM_TAB_DEFAULTS = {
@@ -60,7 +61,7 @@ function profileEmail(profile) {
   return cleanText(profile.EmailAddress || profile.Email || profile['Email Address'], 254);
 }
 
-function centralTimestamp() {
+function centralTimestamp(instant = Date.now()) {
   return new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/Chicago',
     year: 'numeric',
@@ -69,7 +70,7 @@ function centralTimestamp() {
     hour: 'numeric',
     minute: '2-digit',
     second: '2-digit',
-  }).format(new Date());
+  }).format(new Date(instant));
 }
 
 function sheetNameFor(type) {
@@ -199,14 +200,14 @@ function buildDebugPayload({ error, requestId, formType, destinationSheet, statu
   };
 }
 
-async function resolveSiren(sirenId) {
+async function resolveSiren(sirenId, suppliedRows) {
   const target = cleanText(sirenId, 50);
   if (!target) throw new FormValidationError('A warning siren must be selected from the map.');
 
   const tabName = cleanText(process.env.SIREN_SHEET_NAME || '', 100);
   if (!tabName) throw new Error('SIREN_SHEET_NAME is not configured.');
 
-  const rows = await fetchWholeSheetByTitle(tabName);
+  const rows = suppliedRows || await fetchWholeSheetByTitle(tabName);
   const row = rows.slice(1).find(candidate => cleanText(candidate?.[0], 50) === target);
   if (!row) throw new FormValidationError('The selected warning siren could not be found.', 404);
 
@@ -233,46 +234,16 @@ function formatSheetDate(isoDate) {
   return `${month}/${day}/${year}`;
 }
 
-function profileAssignmentId(profile) {
-  const raw = cleanText(profile['Current Assignment'] || profile.currentAssignment || '', 200);
-  if (!raw || /^(none|n\/a|unassigned)$/i.test(raw)) return '';
-  const match = raw.match(/(?:siren\s*#?\s*)?(\d+)/i);
-  return match ? match[1] : '';
-}
-
-async function findActiveAssignmentByEmail(email) {
-  const expected = String(email || '').trim().toLowerCase();
-  if (!expected) return null;
-  const tabName = cleanText(process.env.SIREN_SHEET_NAME || '', 100);
-  if (!tabName) throw new Error('SIREN_SHEET_NAME is not configured.');
-  const rows = await fetchWholeSheetByTitle(tabName);
-  const row = rows.slice(1).find(candidate => cleanText(candidate?.[17], 254).toLowerCase() === expected);
-  if (!row) return null;
-  return {
-    id: cleanText(row[0], 50),
-    friendlyName: cleanText(row[1] || row[2] || `Siren #${row[0]}`, 200),
-  };
-}
-
-function isDirectlyAssignedToProfile(siren, profile) {
-  const expected = profileEmail(profile).toLowerCase();
-  const assigned = cleanText(siren.currentSignup, 254).toLowerCase();
-  return Boolean(expected && assigned && expected === assigned);
-}
-
-async function ensureAssignedToProfile(siren, profile) {
-  if (isDirectlyAssignedToProfile(siren, profile)) return;
-
-  // A just-submitted signup can reach the Sign Ups tab before the calculated
-  // currentSignup field on the Sirens tab refreshes. Accept that newest pending
-  // assignment so the volunteer can report without waiting for formulas.
-  const status = await getAssignmentStatus(profile);
-  if (status.assignmentLockRequired && String(status.activeAssignment?.id || '') === String(siren.id)) return;
-
-  throw new FormValidationError(
-    'This siren report is limited to the volunteer currently assigned to the selected siren.',
-    403
-  );
+function ensureAssignedToProfile(siren, status) {
+  if (String(status.reportAssignment?.id || '') === String(siren.id) && status.reportAvailable) return status.reportAssignment;
+  const assignment = status.activeAssignment;
+  if (String(assignment?.id || '') === String(siren.id)) {
+    if (assignment.reportSubmitted) throw new FormValidationError('Your report for this test has already been submitted.', 409);
+    if (status.serverNow < assignment.testAt) {
+      throw new FormValidationError(`Reporting opens at noon Central on ${testPeriod.displayDate(assignment.testDate)}.`, 403);
+    }
+  }
+  throw new FormValidationError('There is no report due for this siren under your account. Reporting closes the following Wednesday at 12:05 PM Central.', 403);
 }
 
 function validateEmail(value, optional = false) {
@@ -286,53 +257,66 @@ function validateEmail(value, optional = false) {
 
 function validateDate(value) {
   const date = cleanText(value, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || testPeriod.parseDate(date) !== date) {
     throw new FormValidationError('Please select a valid observation date.');
   }
   return date;
 }
 
 async function submitSignup(body, profile) {
-  const siren = await resolveSiren(body.sirenId);
-  if (String(siren.signUpNeeded || '').trim().toLowerCase() !== 'yes') {
-    throw new FormValidationError('This siren is already assigned and is no longer available for sign-up.', 409);
-  }
+  const data = await loadAssignmentData();
+  const now = Date.now();
+  const assignmentStatus = buildAssignmentStatus(profile, data, now);
+  const siren = await resolveSiren(body.sirenId, data.sirenRows);
   const name = profileName(profile);
   const email = validateEmail(profileEmail(profile));
   const username = cleanText(profile.Username, 200);
 
-  // Lock only while the volunteer has a signup that has not yet been completed
-  // by a later siren report. Once that report is submitted, they may volunteer
-  // for another siren; the newer signup then becomes the next active lock.
-  const assignmentStatus = await getAssignmentStatus(profile);
-  if (assignmentStatus.assignmentLockRequired) {
-    const assignedId = assignmentStatus.activeAssignment?.id || profileAssignmentId(profile);
-    const assignedName = assignmentStatus.activeAssignment?.friendlyName || '';
-    const label = `Siren #${assignedId}${assignedName ? ` — ${assignedName}` : ''}`;
-    throw new FormValidationError(
-      `You already have an active siren assignment (${label}). Submit your report for that assignment before volunteering for another siren.`,
-      409
-    );
+  if (assignmentStatus.hasTestPeriodSignup) {
+    throw new FormValidationError(`You are already signed up for the ${testPeriod.displayDate(assignmentStatus.schedule.signupTestDate)} test. Only one siren may be reserved per test period.`, 409);
+  }
+  if (assignmentStatus.reportDue) {
+    throw new FormValidationError('Please submit your pending siren report before signing up again. This report window closes the following Wednesday at 12:05 PM Central.', 409);
+  }
+  if (!assignmentStatus.schedule.signupOpen) {
+    throw new FormValidationError('The noon test is in progress. Signups for the next test open at 12:05 PM Central.', 409);
+  }
+  if (body.testDate && body.testDate !== assignmentStatus.schedule.signupTestDate) {
+    throw new FormValidationError('The test period changed while this form was open. Refresh the map and sign up again.', 409);
+  }
+  const availability = buildSirenAvailability(data.sirenRows, data.signupRows, now);
+  if (availability.values.slice(1).find(row => String(row[0]) === siren.id)?.[8] !== 'Yes') {
+    throw new FormValidationError('This siren is already reserved for the selected test. Please choose another siren.', 409);
   }
 
-  const result = await appendSheetRow(sheetNameFor('signup'), [
-    centralTimestamp(),
+  const row = [
+    centralTimestamp(now),
     name,
     sirenSignupSheetLabel(siren),
     email,
     username,
     siren.id,
     siren.friendlyName,
-  ]);
+  ];
+  const result = await appendSheetRow(sheetNameFor('signup'), row);
 
-  return { formType: 'signup', sirenId: siren.id, ...result };
+  return {
+    formType: 'signup', sirenId: siren.id, testDate: assignmentStatus.schedule.signupTestDate, ...result,
+    assignmentStatus: buildAssignmentStatus(profile, { ...data, signupRows: [...data.signupRows, row] }, now),
+  };
 }
 
 async function submitReport(body, profile) {
-  const siren = await resolveSiren(body.sirenId);
-  await ensureAssignedToProfile(siren, profile);
+  const data = await loadAssignmentData();
+  const now = Date.now();
+  const status = buildAssignmentStatus(profile, data, now);
+  const siren = await resolveSiren(body.sirenId, data.sirenRows);
+  const assignment = ensureAssignedToProfile(siren, status);
 
   const observationDate = validateDate(body.observationDate);
+  if (observationDate !== assignment.testDate) {
+    throw new FormValidationError(`This report must be for your assigned test on ${testPeriod.displayDate(assignment.testDate)}.`, 400);
+  }
   const heardSiren = cleanText(body.heardSiren, 20);
   if (!['Yes', 'No', 'Unsure'].includes(heardSiren)) {
     throw new FormValidationError('Please indicate whether you heard the siren.');
@@ -349,8 +333,8 @@ async function submitReport(body, profile) {
     throw new FormValidationError('Select or describe at least one siren or site issue.');
   }
 
-  const result = await appendSheetRow(sheetNameFor('report'), [
-    centralTimestamp(),
+  const row = [
+    centralTimestamp(now),
     profileName(profile),
     validateEmail(profileEmail(profile)),
     sirenSignupSheetLabel(siren),
@@ -362,9 +346,13 @@ async function submitReport(body, profile) {
     cleanText(profile.Username, 200),
     siren.id,
     siren.friendlyName,
-  ]);
+  ];
+  const result = await appendSheetRow(sheetNameFor('report'), row);
 
-  return { formType: 'report', sirenId: siren.id, ...result };
+  return {
+    formType: 'report', sirenId: siren.id, ...result,
+    assignmentStatus: buildAssignmentStatus(profile, { ...data, reportRows: [...data.reportRows, row] }, now),
+  };
 }
 
 async function submitSuggestion(body) {

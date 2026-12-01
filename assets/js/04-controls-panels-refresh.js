@@ -139,16 +139,16 @@ function hideError(){ document.getElementById('error-screen').classList.remove('
    SOFT REFRESH — re-fetches sheet data and redraws
    markers without disturbing map view, zoom, or UI
    ===================================================== */
+let mapRefreshPromise = null;
 function softRefresh(){
-  Promise.all([
-    fetchProtectedData('sirens'),
-    fetchProtectedData('assignment-status'),
-  ])
-    .then(([d, assignmentStatus])=>{
+  if(!map || !window.currentUserProfile) return;
+  if(mapRefreshPromise) return mapRefreshPromise;
+  mapRefreshPromise = fetchProtectedData('sirens')
+    .then(d=>{
       const rows = d.values || [];
-      if(typeof setAssignmentServerStatus === 'function') setAssignmentServerStatus(assignmentStatus);
+      if(typeof setAssignmentServerStatus === 'function') setAssignmentServerStatus(d.assignmentStatus);
       if(rows.length < 2) return; // nothing to do
-      const sirens = rowsToSirens(rows);
+      const sirens = rowsToSirens(rows, d.availability);
 
       // Store updated siren list for coverage mode
       allSirens = sirens;
@@ -156,10 +156,11 @@ function softRefresh(){
       if(typeof syncAssignedReportMode === 'function') syncAssignedReportMode(sirens);
 
       // Remove all existing markers from the map
-      Object.values(markerRegistry).forEach(({marker}) => {
+      const oldMarkers = Object.values(markerRegistry);
+      markerRegistry = {};
+      oldMarkers.forEach(({marker}) => {
         if(map.hasLayer(marker)) map.removeLayer(marker);
       });
-      markerRegistry = {};
 
       // Clear any open range circles
       Object.keys(activeCircles).forEach(id => clearCircle(id));
@@ -176,7 +177,9 @@ function softRefresh(){
       // If coverage mode is active, redraw coverage circles with fresh data
       if(coverageMode) showAllCoverageCircles();
     })
-    .catch(err => console.warn('Soft refresh failed:', err));
+    .catch(err => console.warn('Soft refresh failed:', err))
+    .finally(() => { mapRefreshPromise = null; });
+  return mapRefreshPromise;
 }
 
 /* =====================================================

@@ -56,7 +56,7 @@ function initMap(sirens){
 function addMarker(siren){
   const color   = sirenColor(siren);
   const sLow    = (siren.status||'').toLowerCase();
-  const needsSU = (siren.signUpNeeded||'').toLowerCase()==='yes';
+  const needsSU = isSirenAvailableForSignup(siren);
   const isUrgent= needsSU && urgencyDays(siren)>21;
 
   let cls='siren-marker';
@@ -84,6 +84,7 @@ function addMarker(siren){
   });
 
   marker.on('click',()=>{
+    marker.setPopupContent(buildPopup(siren, sirenColor(siren)));
     clearCircle(siren.id);
     const circle = L.circle([siren.lat,siren.lng],{
       radius:1609.34, color, fillColor:color, fillOpacity:.07,

@@ -1,101 +1,42 @@
 function getNextWednesdayNoon(){
-  const now = new Date();
-  const CT_OFFSET_MS = (() => {
-    const ct = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/Chicago', hour: 'numeric', hour12: false, minute: 'numeric'
-    }).formatToParts(now);
-    const ctHour = parseInt(ct.find(p=>p.type==='hour').value);
-    const ctMin  = parseInt(ct.find(p=>p.type==='minute').value);
-    const utcHour = now.getUTCHours();
-    const utcMin  = now.getUTCMinutes();
-    let offset = (utcHour * 60 + utcMin) - (ctHour * 60 + ctMin);
-    if(offset > 720)  offset -= 1440;
-    if(offset < -720) offset += 1440;
-    return offset * 60 * 1000;
-  })();
-
-  const ctNow = new Date(now.getTime() - CT_OFFSET_MS);
-  const ctDay  = ctNow.getUTCDay();
-  const ctHour = ctNow.getUTCHours();
-  let daysUntilWed = (3 - ctDay + 7) % 7;
-  if(daysUntilWed === 0 && ctHour < 12){ daysUntilWed = 0; }
-  else if(daysUntilWed === 0){ daysUntilWed = 7; }
-
-  const nextWed = new Date(ctNow);
-  nextWed.setUTCDate(ctNow.getUTCDate() + daysUntilWed);
-  nextWed.setUTCHours(12, 0, 0, 0);
-  return new Date(nextWed.getTime() + CT_OFFSET_MS);
+  return new Date(CertTestPeriod.schedule(assignmentNow()).nextTestAt);
 }
 
 function startFreshnessTimer(){
   if(freshnessInterval) clearInterval(freshnessInterval);
-  const dot   = document.getElementById('freshness-dot');
-  const label = document.getElementById('freshness-label');
-
-  function getCTNow(){
-    // Returns current time expressed as a CT "virtual" Date (UTC fields = CT clock values)
-    const now = new Date();
-    const ct = new Intl.DateTimeFormat('en-US', {
-      timeZone:'America/Chicago', hour:'numeric', hour12:false,
-      minute:'numeric', second:'numeric', weekday:'short',
-      year:'numeric', month:'numeric', day:'numeric'
-    }).formatToParts(now);
-    const get = type => parseInt(ct.find(p=>p.type===type)?.value||'0');
-    // Build a plain object with CT clock values
-    return {
-      dayOfWeek: ct.find(p=>p.type==='weekday')?.value, // 'Wed' etc
-      wday: ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(ct.find(p=>p.type==='weekday')?.value||''),
-      hour:   get('hour'),
-      minute: get('minute'),
-      second: get('second'),
-      nowMs:  now.getTime()
-    };
-  }
-
   function tick(){
-    const ct  = getCTNow();
-    const dot   = document.getElementById('freshness-dot');
+    syncTestPeriodUi();
+    const now = assignmentNow();
+    const state = currentTestPeriodState();
+    const dot = document.getElementById('freshness-dot');
     const label = document.getElementById('freshness-label');
-
-    const isWednesday  = ct.wday === 3;
-    const totalSecsCT  = ct.hour * 3600 + ct.minute * 60 + ct.second;
-    const noon         = 12 * 3600;          // 12:00:00
-    const noonPlus3    = 12 * 3600 + 3 * 60; // 12:03:00
-    const midnight     = 24 * 3600;          // end of day
-
-    // ── STATE 1: Test in progress (Wed 12:00:00 – 12:02:59) ──
-    if(isWednesday && totalSecsCT >= noon && totalSecsCT < noonPlus3){
-      label.innerHTML = '🚨&nbsp;<strong>SIREN TEST IN PROGRESS</strong>';
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+      timeZone:'America/Chicago', weekday:'short', hour:'2-digit', minute:'2-digit', hourCycle:'h23',
+    }).formatToParts(new Date(now)).map(part => [part.type, part.value]));
+    if(parts.weekday === 'Wed' && parts.hour === '12' && Number(parts.minute) < 3){
+      label.textContent = 'SIREN TEST IN PROGRESS';
       dot.style.background = '#dc2626';
       return;
     }
-
-    // ── STATE 2: Reports due countdown (Wed 12:03:00 – 23:59:59) ──
-    if(isWednesday && totalSecsCT >= noonPlus3 && totalSecsCT < midnight){
-      const secsUntilMidnight = midnight - totalSecsCT;
-      const h = Math.floor(secsUntilMidnight / 3600);
-      const m = Math.floor((secsUntilMidnight % 3600) / 60);
-      const s = secsUntilMidnight % 60;
-      label.textContent = `Reports due in ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    if(state.reportDue){
+      const seconds = Math.max(0, Math.floor((state.reportAssignment.reportDeadlineAt - now) / 1000));
+      const days = Math.floor(seconds / 86400);
+      const hours = Math.floor((seconds % 86400) / 3600);
+      const minutes = Math.floor((seconds % 3600) / 60);
+      label.textContent = `Report due in ${days ? days + 'd ' : ''}${hours}h ${String(minutes).padStart(2, '0')}m`;
       dot.style.background = '#f59e0b';
       return;
     }
-
-    // ── STATE 3: Countdown to next test ──
-    const next = getNextWednesdayNoon();
-    const diff = Math.max(0, Math.floor((next - ct.nowMs) / 1000));
-    const days  = Math.floor(diff / 86400);
+    const diff = Math.max(0, Math.floor((getNextWednesdayNoon().getTime() - now) / 1000));
+    const days = Math.floor(diff / 86400);
     const hours = Math.floor((diff % 86400) / 3600);
-    const mins  = Math.floor((diff % 3600) / 60);
-    const secs  = diff % 60;
-
-    if(days > 0)        label.textContent = `Next test in ${days}d ${String(hours).padStart(2,'0')}h ${String(mins).padStart(2,'0')}m`;
-    else if(hours > 0)  label.textContent = `Next test in ${hours}h ${String(mins).padStart(2,'0')}m ${String(secs).padStart(2,'0')}s`;
-    else                label.textContent = `Next test in ${String(mins).padStart(2,'0')}m ${String(secs).padStart(2,'0')}s`;
-
+    const minutes = Math.floor((diff % 3600) / 60);
+    const seconds = diff % 60;
+    label.textContent = days > 0 ? `Next test in ${days}d ${hours}h ${minutes}m`
+      : hours > 0 ? `Next test in ${hours}h ${minutes}m ${seconds}s`
+      : `Next test in ${minutes}m ${seconds}s`;
     dot.style.background = diff > 86400 ? '#10b981' : diff > 3600 ? '#f59e0b' : '#dc2626';
   }
-
   tick();
   freshnessInterval = setInterval(tick, 1000);
 }
