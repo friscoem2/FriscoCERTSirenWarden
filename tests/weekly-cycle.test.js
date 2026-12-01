@@ -307,6 +307,31 @@ test('all browser scripts compile together in their actual HTML order', () => {
   new vm.Script(files.map(read).join('\n;\n'));
 });
 
+test('signup appends the server siren Column L snapshot in H, preserving A through G and ignoring client values', async () => {
+  for(const [source,expected] of [['21',21],['0',0],['46,357',46357],[' 18 ',18],['4.5',4.5]]){
+    const data = fixture([]);
+    data.sirenRows[1][11] = source;
+    const app = formsApi('2026-11-30T23:00:00Z',data);
+    const result = await app.submit({ formType:'signup',sirenId:'1',testDate:'2026-12-02',daysSinceLastReport:9999 });
+    assert.equal(result.code,201);
+    const saved = app.writes[0].row;
+    assert.deepEqual(Array.from(saved).slice(1,7),['Test Volunteer','1 - Main Street',member.EmailAddress,member.Username,'1','Main Street']);
+    assert.equal(saved.length,8);
+    assert.equal(saved[7],expected);
+    data.sirenRows[1][11] = '0';
+    assert.equal(saved[7],expected); // Later reports or formula changes cannot change the saved literal.
+  }
+});
+
+test('a missing or erroneous report gap stays unknown instead of being recorded as zero days',async () => {
+  for(const source of ['',undefined,'N/A','#N/A','#ERROR!']){
+    const data=fixture([]); data.sirenRows[1][11]=source;
+    const app=formsApi('2026-11-30T23:00:00Z',data);
+    assert.equal((await app.submit({ formType:'signup',sirenId:'1' })).code,201);
+    assert.equal(app.writes[0].row[7],'');
+  }
+});
+
 test('Wednesday rollover keeps the old report with its volunteer and gives the new assignee only next week', async () => {
   const data = fixture([signup(),signup('12/2/2026, 12:05:00 PM','1',other)]);
   const oldStatus = status('2026-12-02T18:06:00Z',data,member);

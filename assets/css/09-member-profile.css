@@ -530,4 +530,9 @@
 #mp-avatar-save { background:var(--profile-accent); border-color:var(--profile-accent); color:var(--profile-darker); }
 .mp-avatar-actions button:disabled { opacity:.5; cursor:not-allowed; }
 .mp-sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+/* Separate tiered milestones from individual achievements. */
+.mp-badge-section { margin-top:4px; }
+.mp-badge-section + .mp-badge-section { margin-top:14px; padding-top:16px; border-top:1px solid rgba(255,255,255,.12); }
+.mp-badge-section-title { margin:0 0 12px; color:var(--profile-accent); font:800 18px var(--font-d); letter-spacing:.4px; }
+.mp-badge-empty { grid-column:1 / -1; padding:12px 0; color:#b1c1b8; font-size:12px; line-height:1.5; }
 

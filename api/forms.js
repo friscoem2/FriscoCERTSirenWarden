@@ -220,8 +220,16 @@ async function resolveSiren(sirenId, suppliedRows) {
     friendlyName: cleanText(row[1] || row[2] || `Siren #${target}`, 200),
     systemName: cleanText(row[2], 200),
     signUpNeeded: cleanText(row[8], 20),
+    daysSinceLastReport: signupReportGapSnapshot(row[11]),
     currentSignup: cleanText(row[17], 254),
   };
+}
+
+function signupReportGapSnapshot(value){
+  const text = String(value ?? '').trim().replace(/,/g,'');
+  if(!text) return '';
+  const days = Number(text);
+  return Number.isFinite(days) ? days : '';
 }
 
 function sirenDisplayName(siren) {
@@ -301,6 +309,7 @@ async function submitSignup(body, profile) {
     username,
     siren.id,
     siren.friendlyName,
+    siren.daysSinceLastReport,
   ];
   const before = await beginProfileAction(profile,'signup');
   const result = await appendSheetRow(sheetNameFor('signup'), row);

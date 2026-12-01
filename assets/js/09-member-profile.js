@@ -379,6 +379,21 @@ function renderProfileBadge(badge, index) {
     : renderTieredProfileBadge(badge, index);
 }
 
+function renderProfileBadgeGroups(badges){
+  const indexed = badges.map((badge,index) => ({ badge,index }));
+  const groups = [
+    { category:'milestone',title:'Milestone Badges',empty:'No milestone badges configured.' },
+    { category:'achievement',title:'Achievements',empty:'No achievements configured.' },
+  ];
+  return groups.map(group => {
+    const members = indexed.filter(({ badge }) => (badge.category || (badge.type === 'tiered' ? 'milestone' : 'achievement')) === group.category);
+    return `<section class="mp-badge-section" aria-labelledby="mp-badges-${group.category}">
+      <h2 id="mp-badges-${group.category}" class="mp-badge-section-title">${group.title}</h2>
+      <div class="mp-badge-grid">${members.map(({ badge,index }) => renderProfileBadge(badge,index)).join('') || `<p class="mp-badge-empty">${group.empty}</p>`}</div>
+    </section>`;
+  }).join('');
+}
+
 function positionProfileBadgeTooltip(item) {
   const tooltip = item?.querySelector('.mp-badge-tooltip');
   const scroll = document.getElementById('member-profile-content');
@@ -436,8 +451,8 @@ function showProfileBadgeDetail(index) {
 
   if (badge.type === 'milestone') {
     detailBody = `
-      <div class="mp-detail-status ${badge.unlocked ? 'earned' : 'locked'}">${badge.unlocked ? '✓ Award earned' : 'Locked milestone'}</div>
-      <div class="mp-detail-copy">${esc(badge.criteria || 'Complete the milestone to unlock this award.')}</div>`;
+      <div class="mp-detail-status ${badge.unlocked ? 'earned' : 'locked'}">${badge.unlocked ? '✓ Award earned' : 'Locked achievement'}</div>
+      <div class="mp-detail-copy">${esc(badge.criteria || 'Complete this activity to unlock the achievement.')}</div>`;
   } else {
     const progress = profileBadgeProgress(badge);
     const thresholdChips = PROFILE_BADGE_TIERS.map(name => {
@@ -540,9 +555,7 @@ function renderMemberProfile(profile) {
       </div>
 
       <div class="mp-section-label">Badges</div>
-      <div class="mp-badge-grid">
-        ${badges.map(renderProfileBadge).join('') || '<div class="member-profile-error">No badge data available.</div>'}
-      </div>
+      ${renderProfileBadgeGroups(badges)}
       <div id="mp-badge-detail" class="mp-badge-detail" hidden></div>
 
       <div class="mp-profile-footer">
