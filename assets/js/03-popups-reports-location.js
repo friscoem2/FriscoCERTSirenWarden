@@ -163,125 +163,96 @@ function updateLocationMarkerIcon(){
   locationMarker.setIcon(icon);
 }
 
-function setLocateMenuLabel(icon, label){
+let locationRequestVersion = 0;
+
+function setLocateButtonState(state = 'idle', message = ''){
   const btn = document.getElementById('fab-locate');
   if(!btn) return;
-  btn.innerHTML = `<span>${icon}</span><span>${label}</span>`;
+  btn.classList.toggle('locating', state === 'locating');
+  btn.classList.toggle('located', state === 'located');
+  const label = state === 'locating' ? 'Finding your location. Tap to cancel.'
+    : state === 'located' ? 'Hide my location' : 'Locate Me';
+  btn.setAttribute('aria-label', label);
+  btn.setAttribute('title', label);
+  btn.setAttribute('aria-pressed', String(state !== 'idle'));
+  btn.setAttribute('aria-busy', String(state === 'locating'));
+  const status = document.getElementById('locate-status');
+  if(status) status.textContent = message || (state === 'locating' ? 'Finding your location.' : state === 'located' ? 'Your location is shown on the map.' : 'Location display is off.');
+}
+
+function stopLocationTracking(){
+  locationRequestVersion++;
+  if(watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+  watchId = null;
+  if(locationMarker){ if(map) map.removeLayer(locationMarker); locationMarker = null; }
+  if(locationCircle){ if(map) map.removeLayer(locationCircle); locationCircle = null; }
+  if(compassHandler){
+    window.removeEventListener('deviceorientationabsolute', compassHandler, true);
+    window.removeEventListener('deviceorientation', compassHandler, true);
+    compassHandler = null;
+  }
+  compassHeading = null;
+  setLocateButtonState();
 }
 
 function locateMe(){
-  const btn = document.getElementById('fab-locate');
+  if(watchId !== null){ stopLocationTracking(); return; }
+  if(!map){ alert('The map is still loading. Please try again in a moment.'); return; }
   if(location.protocol === 'file:'){
-    alert('📍 Location unavailable\n\nBrowsers block location access when opening HTML files directly from your computer.\n\nTo use Locate Me, open this file via a shared link instead of double-clicking it locally.');
+    alert('Location access requires the website link. Open the site in your browser instead of opening a downloaded HTML file.');
     return;
   }
-  if(!navigator.geolocation){ alert('Geolocation is not supported by your browser.'); return; }
+  if(!navigator.geolocation){ alert('Location is not supported by your browser.'); return; }
 
-  // Toggle off
-  if(watchId !== null){
-    navigator.geolocation.clearWatch(watchId);
-    watchId = null;
-    if(locationMarker){ map.removeLayer(locationMarker); locationMarker = null; }
-    if(locationCircle){ map.removeLayer(locationCircle); locationCircle = null; }
-    // Remove compass listener
-    if(compassHandler){
-      window.removeEventListener('deviceorientationabsolute', compassHandler);
-      window.removeEventListener('deviceorientation', compassHandler);
-      compassHandler = null;
-    }
-    compassHeading = null;
-    btn.classList.remove('locating','located');
-    setLocateMenuLabel('📍', 'Locate Me');
-    return;
-  }
-
-  btn.classList.add('locating');
-  setLocateMenuLabel('⏳', 'Locating…');
-
-  // ── Start compass ──
-  // DeviceOrientationEvent.requestPermission() required on iOS 13+
+  const requestVersion = ++locationRequestVersion;
+  setLocateButtonState('locating');
   function startCompass(){
-    compassHandler = (e) => {
+    if(requestVersion !== locationRequestVersion) return;
+    compassHandler = event => {
       let heading = null;
-
-      // deviceorientationabsolute gives true north directly
-      if(e.absolute && e.alpha !== null){
-        heading = (360 - e.alpha) % 360;
-      }
-      // iOS: webkitCompassHeading is already degrees from true north
-      else if(e.webkitCompassHeading !== undefined && e.webkitCompassHeading !== null){
-        heading = e.webkitCompassHeading;
-      }
-      // Fallback: non-absolute alpha (magnetic, not true north — close enough)
-      else if(e.alpha !== null){
-        heading = (360 - e.alpha) % 360;
-      }
-
-      if(heading !== null){
+      if(event.absolute && typeof event.alpha === 'number') heading = (360 - event.alpha) % 360;
+      else if(typeof event.webkitCompassHeading === 'number') heading = event.webkitCompassHeading;
+      else if(typeof event.alpha === 'number') heading = (360 - event.alpha) % 360;
+      if(Number.isFinite(heading)){
         compassHeading = Math.round(heading);
         updateLocationMarkerIcon();
       }
     };
-
-    // Prefer absolute (true north) event
     window.addEventListener('deviceorientationabsolute', compassHandler, true);
-    // Also listen to standard event for broader support
     window.addEventListener('deviceorientation', compassHandler, true);
   }
 
-  // iOS 13+ requires permission for DeviceOrientation
-  if(typeof DeviceOrientationEvent !== 'undefined' &&
-     typeof DeviceOrientationEvent.requestPermission === 'function'){
-    DeviceOrientationEvent.requestPermission()
-      .then(state => { if(state === 'granted') startCompass(); })
-      .catch(() => {}); // silently skip if denied — dot mode still works
-  } else {
-    // Android and desktop — no permission prompt needed
-    startCompass();
-  }
+  if(typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
+    DeviceOrientationEvent.requestPermission().then(state => { if(state === 'granted') startCompass(); }).catch(() => {});
+  } else startCompass();
 
-  // ── Start GPS ──
-  watchId = navigator.geolocation.watchPosition(
-    pos => {
-      const lat = pos.coords.latitude;
-      const lng = pos.coords.longitude;
-      const acc = pos.coords.accuracy;
-
-      // If GPS gives us a heading (walking/driving speed) use it when no compass
-      if(pos.coords.heading !== null && !isNaN(pos.coords.heading) && compassHeading === null){
-        compassHeading = Math.round(pos.coords.heading);
-      }
-
-      btn.classList.remove('locating');
-      btn.classList.add('located');
-      setLocateMenuLabel('✓', 'Located');
-
-      const html = locationIconHtml(compassHeading);
-      const icon = L.divIcon({ className:'', html, iconSize:[36,36], iconAnchor:[18,18] });
-
+  try {
+    watchId = navigator.geolocation.watchPosition(pos => {
+      if(requestVersion !== locationRequestVersion) return;
+      const { latitude:lat, longitude:lng, accuracy:acc, heading } = pos.coords;
+      if(typeof heading === 'number' && Number.isFinite(heading) && compassHeading === null) compassHeading = Math.round(heading);
+      setLocateButtonState('located');
+      const icon = L.divIcon({ className:'', html:locationIconHtml(compassHeading), iconSize:[36,36], iconAnchor:[18,18] });
       if(!locationMarker){
-        locationMarker = L.marker([lat, lng], { icon, zIndexOffset:1000 }).addTo(map);
-        locationCircle = L.circle([lat, lng], {
-          radius: acc, color:'#4285f4', fillColor:'#4285f4',
-          fillOpacity:.08, weight:1, opacity:.5
-        }).addTo(map);
-        map.setView([lat, lng], 15);
+        locationMarker = L.marker([lat,lng], { icon, zIndexOffset:1000 }).addTo(map);
+        locationCircle = L.circle([lat,lng], { radius:acc, color:'#4285f4', fillColor:'#4285f4', fillOpacity:.08, weight:1, opacity:.5 }).addTo(map);
+        map.setView([lat,lng],15);
       } else {
-        locationMarker.setLatLng([lat, lng]);
+        locationMarker.setLatLng([lat,lng]);
         locationMarker.setIcon(icon);
-        locationCircle.setLatLng([lat, lng]);
+        locationCircle.setLatLng([lat,lng]);
         locationCircle.setRadius(acc);
       }
-    },
-    err => {
-      btn.classList.remove('locating');
-      setLocateMenuLabel('📍', 'Locate Me');
-      watchId = null;
-      if(err.code === 1) alert('📍 Location permission denied\n\nTo fix this:\n1. Click the lock/info icon in your browser address bar\n2. Set Location to "Allow"\n3. Reload the page and try again');
+    }, error => {
+      if(requestVersion !== locationRequestVersion) return;
+      stopLocationTracking();
+      if(error.code === 1) alert('Location permission was denied. Allow location for this site in your browser settings, then try again.');
       else alert('Could not get your location. Please try again.');
-    },
-    { enableHighAccuracy:true, timeout:15000, maximumAge:5000 }
-  );
+    }, { enableHighAccuracy:true, timeout:15000, maximumAge:5000 });
+  } catch {
+    stopLocationTracking();
+    alert('Could not get your location. Please try again.');
+  }
 }
 
 /* =====================================================

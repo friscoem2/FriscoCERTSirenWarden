@@ -23,21 +23,6 @@
     .legend-ctrl.hidden { display:none; }
 
     /* ── FILTER BUTTON + PANEL ── */
-    #filter-btn {
-      background:white; border:2px solid rgba(0,0,0,.1);
-      border-radius:8px; width:34px; height:34px;
-      display:flex; align-items:center; justify-content:center;
-      cursor:pointer; box-shadow:var(--sh-sm);
-      touch-action:manipulation;
-      padding:0; line-height:1;
-      transition:background .15s;
-    }
-    #filter-btn:active { background:var(--gray-100); }
-    #filter-btn svg { width:16px; height:16px; display:block; }
-    /* Active state — accent border when any filter is deselected from default */
-    #filter-btn.filtered { border-color:var(--cert-accent); background:#fffbeb; }
-
-    /* ── SHARED QUICK MAP BUTTON STYLE ── */
     .map-side-btn {
       background:white; border:2px solid rgba(0,0,0,.1);
       border-radius:8px; width:34px; height:34px;
@@ -211,3 +196,15 @@
     .fp-row.checked .fp-check::after { content:'✓'; }
     .fp-dot { width:11px; height:11px; border-radius:50%; flex-shrink:0; border:1.5px solid rgba(0,0,0,.1); }
     .fp-label { font-family:var(--font-d); font-size:13px; font-weight:700; color:var(--gray-700); letter-spacing:.2px; }
+
+/* Location replaces the old manual filter control. */
+#fab-locate { color:#374151; }
+#fab-locate svg { display:block; width:19px; height:19px; }
+#fab-locate.locating { color:#92400e; border-color:#f59e0b; background:#fffbeb; }
+#fab-locate.located { color:#1d4ed8; border-color:#3b82f6; background:#eff6ff; }
+#fab-locate.locating svg { animation:map-location-pulse 1s ease-in-out infinite; }
+.map-side-btn:disabled { opacity:.5; cursor:wait; }
+.map-side-btn:focus-visible { outline:2px solid var(--cert-green); outline-offset:3px; }
+.map-control-status { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+@keyframes map-location-pulse { 50% { opacity:.35; } }
+@media (prefers-reduced-motion:reduce) { #fab-locate.locating svg { animation:none; } }

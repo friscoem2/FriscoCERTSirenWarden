@@ -28,7 +28,6 @@ let assignedReportSirenSeenAt = 0;
 let assignmentServerStatus = { loaded:false, assignmentLockRequired:null, activeAssignment:null, currentWeekReportSubmitted:false };
 // Marker registry for filtering: { sirenId: { marker, category } }
 let markerRegistry = {};
-let filterPanelOpen = false;
 
 /* Map siren data → filter category */
 function sirenCategory(s){
@@ -232,43 +231,8 @@ function shouldShowSirenMarker(sirenId, category){
   return Boolean(activeFilters[category]);
 }
 
-function toggleFilterPanel(){
-  filterPanelOpen = !filterPanelOpen;
-  document.getElementById('filter-panel').classList.toggle('open', filterPanelOpen);
-}
-
-function toggleFilter(row){
-  // Assigned volunteers stay in personal Report Mode until their assignment clears.
-  if(currentAssignedSirenId()){
-    activeFilters = { assigned:true, active:false, attention:false, action:false, urgent:false };
-    syncFilterRows();
-    applyFilters();
-    updateFilterBtnState();
-    return;
-  }
-  const key = row.dataset.filter;
-  activeFilters[key] = !activeFilters[key];
-  row.classList.toggle('checked', activeFilters[key]);
-  applyFilters();
-  updateFilterBtnState();
-}
-
-function resetFilters(){
-  if(currentAssignedSirenId()){
-    activeFilters = { assigned:true, active:false, attention:false, action:false, urgent:false };
-  } else {
-    activeFilters = { assigned:false, active:true, attention:true, action:true, urgent:true };
-  }
-  syncFilterRows();
-  applyFilters();
-  updateFilterBtnState();
-}
-
 function updateFilterBtnState(){
   const hasAssignment = Boolean(currentAssignedSirenId());
-  const isDefault = !activeFilters.assigned && activeFilters.active && activeFilters.attention && activeFilters.action && activeFilters.urgent;
-  const filterBtn = document.getElementById('filter-btn');
-  if(filterBtn) filterBtn.classList.toggle('filtered', hasAssignment || !isDefault);
   // Report view active = assigned only — highlight the drawer menu item.
   const isReportView = hasAssignment || (activeFilters.assigned && !activeFilters.active && !activeFilters.attention && !activeFilters.action && !activeFilters.urgent);
   const fabReport = document.getElementById('fab-report');
@@ -299,9 +263,6 @@ function toggleReportView(){
     }
     syncFilterRows();
   }
-  // Close filter panel if open
-  filterPanelOpen = false;
-  document.getElementById('filter-panel').classList.remove('open');
   applyFilters();
   updateFilterBtnState();
 }
@@ -317,15 +278,6 @@ function applyFilters(){
   });
 }
 
-// Close filter panel when clicking outside
-document.addEventListener('click', e=>{
-  if(filterPanelOpen
-    && !document.getElementById('filter-panel').contains(e.target)
-    && !document.getElementById('filter-btn').contains(e.target)){
-    filterPanelOpen = false;
-    document.getElementById('filter-panel').classList.remove('open');
-  }
-});
 
 /* =====================================================
    FRISCO BOUNDARY

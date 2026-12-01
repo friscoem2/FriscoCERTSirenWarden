@@ -184,8 +184,6 @@
 .app-menu-item:hover { background:#fff; border-color:var(--gray-200); }
 .app-menu-item:active { transform:scale(.985); background:#edf5f0; }
 .app-menu-item.active { background:#e8f1ec; border-color:#bfd2c6; color:var(--cert-green); }
-.app-menu-item.fab-locate.locating { background:#fef3c7; color:#92400e; }
-.app-menu-item.fab-locate.located { background:#dcfce7; color:#166534; }
 
 .app-menu-footer {
   margin-top:auto;

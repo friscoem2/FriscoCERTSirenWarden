@@ -67,34 +67,16 @@
       <button id="tour-btn" class="map-side-btn" onclick="openTour()" title="New volunteer orientation" style="font-size:16px;font-weight:900;font-family:var(--font-d);color:#1E5238;">?</button>
       <button id="coverage-btn" class="map-side-btn" onclick="toggleCoverageMode()" title="Toggle audible range coverage">🎧</button>
       <button id="radar-btn"    class="map-side-btn" onclick="toggleRadarPanel()"   title="Weather radar">🌧️</button>
-      <button id="filter-btn" onclick="toggleFilterPanel()" title="Filter sirens">
-        <svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M1 3h14M3.5 7h9M6 11h4" stroke="#374151" stroke-width="1.8" stroke-linecap="round"/>
-        </svg>
+      <button id="fab-locate" class="map-side-btn" type="button" onclick="locateMe()" title="Locate Me" aria-label="Locate Me" aria-pressed="false" aria-busy="false" disabled>
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m21 3-6.5 18-3.7-7.8L3 9.5 21 3Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" /></svg>
       </button>
+      <span id="locate-status" class="map-control-status" role="status" aria-live="polite"></span>
     </div>
     <aside id="report-reminder" role="status" aria-live="polite" hidden>
       <span id="report-reminder-text"></span>
       <button id="report-reminder-button" type="button">Submit report</button>
     </aside>
-    <div id="filter-panel">
-      <div class="fp-title">Filter Sirens <button onclick="resetFilters()">Reset</button></div>
-      <div class="fp-row" data-filter="assigned"  onclick="toggleFilter(this)">
-        <div class="fp-check"></div><div class="fp-dot" style="background:#6b7280;"></div><span class="fp-label">Assigned</span>
-      </div>
-      <div class="fp-row checked" data-filter="active"   onclick="toggleFilter(this)">
-        <div class="fp-check"></div><div class="fp-dot" style="background:#10b981;"></div><span class="fp-label">Active</span>
-      </div>
-      <div class="fp-row checked" data-filter="attention" onclick="toggleFilter(this)">
-        <div class="fp-check"></div><div class="fp-dot" style="background:#f59e0b;"></div><span class="fp-label">Attention Needed</span>
-      </div>
-      <div class="fp-row checked" data-filter="action"   onclick="toggleFilter(this)">
-        <div class="fp-check"></div><div class="fp-dot" style="background:#f97316;"></div><span class="fp-label">Action Required</span>
-      </div>
-      <div class="fp-row checked" data-filter="urgent"   onclick="toggleFilter(this)">
-        <div class="fp-check"></div><div class="fp-dot" style="background:#dc2626;"></div><span class="fp-label">Urgent</span>
-      </div>
-    </div>
+
   </div>
 </div>
 
@@ -172,7 +154,6 @@
     </button>
 
     <nav class="app-menu-nav" aria-label="App navigation">
-      <button id="fab-locate" class="app-menu-item fab-locate" type="button" onclick="runAppMenuAction(locateMe)"><span>📍</span><span>Locate Me</span></button>
       <button id="fab-lb" class="app-menu-item" type="button" onclick="runAppMenuAction(openLeaderboard)"><span>🏆</span><span>Leaderboard</span></button>
       <button id="fab-legend" class="app-menu-item" type="button" onclick="runAppMenuAction(toggleLegend)"><span>🗺️</span><span>Map Legend</span></button>
       <button id="fab-weather" class="app-menu-item" type="button" onclick="runAppMenuAction(openWeatherPanel)"><span>☁️</span><span>Weather</span></button>
@@ -301,25 +282,31 @@
 </div>
 
 <!-- VOLUNTEER ORIENTATION TOUR -->
-<div id="tour-backdrop" onclick="tourBgClose(event)">
-  <div class="tour-modal">
-    <div class="tour-header">
+<div id="tour-backdrop" onclick="tourBgClose(event)" aria-hidden="true">
+  <section class="tour-modal" role="dialog" aria-modal="true" aria-labelledby="tour-label" aria-describedby="tour-step-label">
+    <header class="tour-header">
       <div class="tour-header-left">
-        <div class="tour-step-label" id="tour-step-label">Step 1 of 8</div>
-        <div class="tour-title" id="tour-title">Welcome</div>
+        <p class="tour-kicker" id="tour-label">New Volunteer Orientation</p>
+        <span class="tour-step-label" id="tour-step-label">Step 1 of 7</span>
+        <h2 class="tour-title" id="tour-title" tabindex="-1">Your first siren test</h2>
       </div>
-      <button class="tour-close" onclick="closeTour()">✕</button>
-    </div>
-    <div class="tour-progress-bar">
-      <div class="tour-progress-fill" id="tour-progress-fill" style="width:12.5%"></div>
+      <button class="tour-close" type="button" onclick="closeTour()" aria-label="Close orientation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+      </button>
+    </header>
+    <div class="tour-progress-bar" id="tour-progress" role="progressbar" aria-label="Orientation progress" aria-valuemin="0" aria-valuemax="7" aria-valuenow="1">
+      <div class="tour-progress-fill" id="tour-progress-fill" style="width:14.2857%"></div>
     </div>
     <div class="tour-body" id="tour-body"></div>
-    <div class="tour-footer">
-      <button class="tour-nav-btn tour-btn-prev" id="tour-prev" onclick="tourPrev()" disabled>← Back</button>
-      <div class="tour-dot-nav" id="tour-dots"></div>
-      <button class="tour-nav-btn tour-btn-next" id="tour-next" onclick="tourNext()">Next →</button>
-    </div>
-  </div>
+    <footer class="tour-footer">
+      <nav class="tour-dot-nav" id="tour-dots" aria-label="Orientation steps"></nav>
+      <div class="tour-footer-main">
+        <button class="tour-nav-btn tour-btn-prev" id="tour-prev" type="button" onclick="tourPrev()" disabled>Back</button>
+        <span class="tour-footer-note">All test times are Central</span>
+        <button class="tour-nav-btn tour-btn-next" id="tour-next" type="button" onclick="tourNext()">Next</button>
+      </div>
+    </footer>
+  </section>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

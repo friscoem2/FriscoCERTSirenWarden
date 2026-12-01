@@ -281,8 +281,3 @@ function setRadarOpacity(val){
   radarOpacity = parseInt(val) / 100;
   Object.values(radarLayers).forEach(l => l.setOpacity(radarOpacity));
 }
-
-/* =====================================================
-   VOLUNTEER ORIENTATION TOUR
-   ===================================================== */
-let tourCurrentSlide = 0;

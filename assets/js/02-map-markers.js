@@ -11,7 +11,10 @@ function initMap(sirens){
   const livesEl = document.getElementById('lives-count');
   setTimeout(()=>animateCount(livesEl, lives, 1800), 400);
 
-  if(map){ map.remove(); map=null; }
+  if(map){
+    if(typeof stopLocationTracking === 'function') stopLocationTracking();
+    map.remove(); map=null;
+  }
 
   map = L.map('map',{
     zoomControl:false, touchZoom:true, scrollWheelZoom:false,
@@ -34,6 +37,8 @@ function initMap(sirens){
   if(popupPane) popupPane.style.zIndex = '2000';
 
   sirens.forEach(addMarker);
+  const locateButton = document.getElementById('fab-locate');
+  if(locateButton) locateButton.disabled = false;
   applyFilters();
   updateFilterBtnState();
   addLegend();

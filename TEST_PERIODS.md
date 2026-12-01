@@ -16,6 +16,12 @@ The open page updates at noon and 12:05 PM, and checks for a changed period when
 
 ## Verification
 
-`npm test` runs 39 automated tests, including 20 weekly scheduling tests. These cover exact boundaries, winter and summer Central time, daylight saving transitions, other device timezones, current period reservations, stale spreadsheet flags, direct early report requests, observation date matching, late reports, expired assignments, duplicate signup requests, stale forms, popup button states, reminders, open-page rollover, and API integration.
+`npm test` runs 49 automated tests, including 20 weekly scheduling tests and 10 orientation and location tests. These cover exact boundaries, winter and summer Central time, daylight saving transitions, other device timezones, current period reservations, stale spreadsheet flags, direct early report requests, observation date matching, late reports, expired assignments, duplicate signup requests, stale forms, popup button states, reminders, open-page rollover, API integration, orientation navigation and practice, keyboard access, and location tracking states.
 
 The weekly changes have not been deployed or tested against production form submissions. The source files in the Documents project folder and the updated project ZIP contain the changes.
+
+## Volunteer orientation and location control
+
+The orientation now follows the current website through seven short steps: welcome, choosing a siren, reserving a test, Wednesday timing, a practice report, map tools, and a final checklist. Practice controls only update temporary tour state; they never reserve a real siren or send a report. The guide explains automatic identity and observation date selection, the noon reporting gate, the 12:05 PM signup opening and report deadline, and the current Yes, No and Unsure options. It supports direct step navigation, Back and Next, Escape, keyboard focus management, small screens and reduced motion.
+
+Locate Me is now an icon button at the bottom of the map control stack, replacing the manual filter control. It has waiting and active states, preserves its navigation arrow, and toggles location display off on a second tap. Location permission remains controlled by the browser. The menu no longer contains Locate Me. The manual filter panel has been removed; automatic assignment focus and the menu's Report View remain available.
