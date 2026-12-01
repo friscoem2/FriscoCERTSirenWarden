@@ -51,7 +51,7 @@ module.exports = async function handler(req, res) {
       ? buildPublicMemberProfile(currentProfile, [])
       : publicId
       ? await getPublicMemberProfileById(publicId)
-      : await getPublicMemberProfileByUsername(session.sub, { forceRefresh: fresh });
+      : await getPublicMemberProfileByUsername(session.sub, { forceRefresh: fresh, includeLoginActivity:true });
 
     if (!profile) {
       return res.status(404).json({ error: { message: 'This member profile could not be found.' } });

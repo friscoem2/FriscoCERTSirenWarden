@@ -2,6 +2,8 @@
 
 The project also includes the weekly signup and reporting rules described in [TEST_PERIODS.md](TEST_PERIODS.md).
 
+Login timestamps, automatic Profiles rows and achievement celebrations are described in [GAMIFICATION.md](GAMIFICATION.md). The regular login form also accepts the shared administrator account; no administrator button is shown.
+
 Administrator login and scheduled test cancellation are described in [ADMIN_SETUP.md](ADMIN_SETUP.md). They add the server-only `ADMIN_PASSWORD` variable; the username lookup itself still needs no additional variables.
 
 The sign in page now includes:

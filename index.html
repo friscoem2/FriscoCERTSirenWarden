@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="assets/css/09-member-profile.css">
   <link rel="stylesheet" href="assets/css/10-native-forms.css">
   <link rel="stylesheet" href="assets/css/11-test-administration.css">
+  <link rel="stylesheet" href="assets/css/12-achievement-celebrations.css">
 </head>
 <body>
 <div id="app" inert>
@@ -138,7 +139,6 @@
       <div id="username-lookup-result" class="username-lookup-result" role="status" aria-live="polite" aria-atomic="true"></div>
     </section>
     <div class="login-help-actions">
-      <button id="admin-login-toggle" class="login-help-link" type="button" onclick="toggleAdminLogin()">Administrator sign in</button>
       <a id="password-reset-link" class="login-secondary-btn" href="https://app.betterimpact.com/Login/PasswordResetStepOne?returnUrl=%2FLogin%2FLogin" target="_blank" rel="noopener noreferrer">Better Impact password reset</a>
       <a class="login-help-link login-new-member" href="https://www.friscotexas.gov/318/Community-Emergency-Response-Team-CERT" target="_blank" rel="noopener noreferrer">New to CERT?</a>
     </div>
@@ -181,6 +181,41 @@
       <button id="app-logout-button" type="button" onclick="logout()">Log Out</button>
     </div>
   </aside>
+</div>
+
+<!-- VOLUNTEER ACHIEVEMENTS -->
+<div id="achievement-backdrop" hidden aria-hidden="true">
+  <section id="achievement-card" class="achievement-card" role="dialog" aria-modal="true" aria-labelledby="achievement-title" aria-describedby="achievement-copy">
+    <div id="achievement-confetti" class="achievement-confetti" aria-hidden="true"></div>
+    <header class="achievement-header">
+      <span class="achievement-brand">Frisco CERT <span>Siren Warden</span></span>
+      <button id="achievement-close" type="button" onclick="skipProfileCelebrations()" aria-label="Skip these celebrations">&#215;</button>
+    </header>
+    <div class="achievement-content">
+      <p id="achievement-kicker" class="achievement-kicker">Your effort counts</p>
+      <h2 id="achievement-title" tabindex="-1">Making Frisco safer</h2>
+      <div class="achievement-medal">
+        <svg class="achievement-ring-svg" viewBox="0 0 200 200" role="progressbar" aria-label="Achievement progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <circle class="achievement-ring-track" cx="100" cy="100" r="88" pathLength="100"></circle>
+          <circle id="achievement-ring" class="achievement-ring" cx="100" cy="100" r="88" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="100"></circle>
+        </svg>
+        <span class="achievement-medal-core" id="achievement-emblem" aria-hidden="true">&#10024;</span>
+        <span class="achievement-medal-spark one" aria-hidden="true">&#10022;</span>
+        <span class="achievement-medal-spark two" aria-hidden="true">&#10022;</span>
+      </div>
+      <p id="achievement-tier" class="achievement-tier"></p>
+      <div class="achievement-progress-copy">
+        <strong id="achievement-count"></strong>
+        <span id="achievement-goal"></span>
+      </div>
+      <p id="achievement-copy" class="achievement-copy" aria-live="polite"></p>
+    </div>
+    <footer class="achievement-footer">
+      <div id="achievement-dots" class="achievement-dots" aria-hidden="true"></div>
+      <span id="achievement-step" class="achievement-step">Checking your progress</span>
+      <button id="achievement-next" type="button" onclick="nextProfileCelebration()">Next</button>
+    </footer>
+  </section>
 </div>
 
 <!-- ADMIN TEST SETTINGS -->
@@ -364,5 +399,7 @@
 <script src="assets/js/09-member-profile.js"></script>
 <script src="assets/js/10-native-forms.js"></script>
 <script src="assets/js/11-test-administration.js"></script>
+<script src="assets/js/achievement-progress.js"></script>
+<script src="assets/js/12-achievement-celebrations.js"></script>
 </body>
 </html>

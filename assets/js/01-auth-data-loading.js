@@ -18,33 +18,7 @@ let currentUserProfile = null;
 let sessionExpiresAt = 0;
 let sessionExpiryTimer = null;
 let appHasLoaded = false;
-let adminLoginMode = false;
 window.currentUserIsAdmin = false;
-
-function setAdminLoginMode(enabled){
-  adminLoginMode = Boolean(enabled);
-  const input = document.getElementById('login-username');
-  input.readOnly = adminLoginMode;
-  const remembered = readLoginStorage(REMEMBERED_USERNAME_KEY);
-  input.value = adminLoginMode ? 'Admin' : (remembered.toLowerCase() === 'admin' ? '' : remembered);
-  document.getElementById('login-username-label').textContent = adminLoginMode ? 'Administrator Username' : 'Better Impact Username';
-  document.getElementById('login-password-label').textContent = adminLoginMode ? 'Administrator Password' : 'Better Impact Password';
-  document.getElementById('admin-login-toggle').textContent = adminLoginMode ? 'Volunteer sign in' : 'Administrator sign in';
-  document.getElementById('login-auth-note').textContent = adminLoginMode ? 'Use the administrator password provided by your coordinator.' : '';
-  document.getElementById('find-username-toggle').hidden = adminLoginMode;
-  document.getElementById('password-reset-link').hidden = adminLoginMode;
-  document.getElementById('username-lookup').hidden = true;
-  document.getElementById('find-username-toggle').setAttribute('aria-expanded','false');
-  document.getElementById('login-pw').value = '';
-  updateLoginAttempts();
-}
-
-function toggleAdminLogin(){
-  if(loginInFlight || usernameLookupInFlight) return;
-  setAdminLoginMode(!adminLoginMode);
-  document.getElementById('login-error').textContent = '';
-  document.getElementById(adminLoginMode ? 'login-pw' : 'login-username').focus();
-}
 
 function readLoginStorage(key){
   try {
@@ -57,6 +31,11 @@ function readLoginStorage(key){
 function writeLoginStorage(key, value){
   loginStorageFallback.set(key, String(value));
   try { localStorage.setItem(key, String(value)); } catch { /* Keep login usable when storage is blocked. */ }
+}
+
+function rememberLoginUsername(username){
+  const value = String(username || '').trim();
+  writeLoginStorage(REMEMBERED_USERNAME_KEY,value.toLowerCase() === 'admin' ? '' : value);
 }
 
 function loginAttemptsKey(username){
@@ -176,9 +155,10 @@ async function submitUsernameLookup(event){
 async function initLogin(){
   const usernameInput = document.getElementById('login-username');
   const passwordInput = document.getElementById('login-pw');
-  const rememberedUsername = readLoginStorage(REMEMBERED_USERNAME_KEY);
+  const storedUsername = readLoginStorage(REMEMBERED_USERNAME_KEY);
+  const rememberedUsername = storedUsername.toLowerCase() === 'admin' ? '' : storedUsername;
+  rememberLoginUsername(rememberedUsername);
   usernameInput.value = rememberedUsername;
-  if(rememberedUsername.toLowerCase() === 'admin') setAdminLoginMode(true);
   usernameInput.addEventListener('input', updateLoginAttempts);
   window.addEventListener('storage', event => {
     if (!event.key || event.key.startsWith(LOGIN_ATTEMPTS_PREFIX)) updateLoginAttempts();
@@ -246,7 +226,7 @@ async function submitLogin(event){
     return;
   }
 
-  writeLoginStorage(REMEMBERED_USERNAME_KEY, username);
+  rememberLoginUsername(username);
   loginInFlight = true;
   setLoginBusy(true);
 
@@ -274,7 +254,7 @@ async function submitLogin(event){
       throw new Error(data.error || 'Login was not accepted.');
     }
 
-    writeLoginStorage(REMEMBERED_USERNAME_KEY, data.username || username);
+    rememberLoginUsername(data.username || username);
     writeLoginStorage(loginAttemptsKey(username), 0);
     writeLoginStorage(loginAttemptsKey(data.username || username), 0);
     updateLoginAttempts();
@@ -300,7 +280,6 @@ function setLoginBusy(isBusy){
   passwordInput.disabled = isBusy;
   document.getElementById('find-username-toggle').disabled = isBusy || usernameLookupInFlight;
   document.getElementById('username-lookup-btn').disabled = isBusy || usernameLookupInFlight;
-  document.getElementById('admin-login-toggle').disabled = isBusy || usernameLookupInFlight;
   btn.textContent = isBusy ? 'Checking…' : 'Log In';
 }
 
@@ -322,6 +301,7 @@ function completeLogin(data){
     loadAuthenticatedApp();
     window.dispatchEvent(new CustomEvent('cert:user-ready', { detail: currentUserProfile }));
   }
+  if(data.progress && typeof queueProfileCelebrations === 'function') queueProfileCelebrations(data.progress);
 }
 
 function loadAuthenticatedApp(refresh = false){
@@ -355,6 +335,11 @@ function showLoginScreen(message = ''){
   const screen = document.getElementById('login-screen');
   const errEl = document.getElementById('login-error');
   const passwordInput = document.getElementById('login-pw');
+  const usernameInput = document.getElementById('login-username');
+  if(usernameInput.value.trim().toLowerCase() === 'admin'){
+    usernameInput.value = '';
+    rememberLoginUsername('');
+  }
   screen.classList.remove('hidden');
   passwordInput.type = 'password';
   passwordInput.value = '';

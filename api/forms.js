@@ -11,6 +11,7 @@ const { appendSheetRow, isWriteConfigurationPresent } = require('../lib/google-s
 const { loadAssignmentData, buildAssignmentStatus, buildSirenAvailability } = require('../lib/assignment-status');
 const testPeriod = require('../assets/js/siren-schedule');
 const crypto = require('crypto');
+const { beginProfileAction, finishProfileAction } = require('../lib/profile-activity');
 
 const FORM_TAB_DEFAULTS = {
   signup: 'Sign Ups',
@@ -59,7 +60,9 @@ function profileName(profile) {
 }
 
 function profileEmail(profile) {
-  return cleanText(profile.EmailAddress || profile.Email || profile['Email Address'], 254);
+  const email = cleanText(profile.EmailAddress || profile.Email || profile['Email Address'], 254);
+  if(!email) throw new FormValidationError('Your CERT profile needs an email address before you can volunteer. Please contact sworden@friscotexas.gov for help.');
+  return email;
 }
 
 function centralTimestamp(instant = Date.now()) {
@@ -299,10 +302,12 @@ async function submitSignup(body, profile) {
     siren.id,
     siren.friendlyName,
   ];
+  const before = await beginProfileAction(profile,'signup');
   const result = await appendSheetRow(sheetNameFor('signup'), row);
+  const progress = await finishProfileAction(before,username);
 
   return {
-    formType: 'signup', sirenId: siren.id, testDate: assignmentStatus.schedule.signupTestDate, ...result,
+    formType: 'signup', sirenId: siren.id, testDate: assignmentStatus.schedule.signupTestDate, ...result, progress,
     assignmentStatus: buildAssignmentStatus(profile, { ...data, signupRows: [...data.signupRows, row] }, now),
   };
 }
@@ -348,10 +353,12 @@ async function submitReport(body, profile) {
     siren.id,
     siren.friendlyName,
   ];
+  const before = await beginProfileAction(profile,'report');
   const result = await appendSheetRow(sheetNameFor('report'), row);
+  const progress = await finishProfileAction(before,profile.Username);
 
   return {
-    formType: 'report', sirenId: siren.id, ...result,
+    formType: 'report', sirenId: siren.id, ...result, progress,
     assignmentStatus: buildAssignmentStatus(profile, { ...data, reportRows: [...data.reportRows, row] }, now),
   };
 }

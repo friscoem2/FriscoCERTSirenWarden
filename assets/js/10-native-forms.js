@@ -850,6 +850,7 @@
         </div>
       </div>`;
     formState.submitting = false;
+    if(data.progress && typeof queueProfileCelebrations === 'function') queueProfileCelebrations(data.progress);
   }
 
   function showTransientFormError(message, title = 'Assignment required') {

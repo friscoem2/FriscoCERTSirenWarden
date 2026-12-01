@@ -446,6 +446,12 @@ async function hydrateOwnMemberProfile() {
   }
 }
 
+function updateOwnMemberProfileSnapshot(profile) {
+  ownMemberProfile = profile;
+  window.currentMemberProfile = profile;
+  if(typeof updateMemberProfileMenuSummary === 'function') updateMemberProfileMenuSummary(profile);
+}
+
 function clearMemberProfileState() {
   ownMemberProfile = null;
   activeMemberBadges = [];

@@ -21,7 +21,7 @@ function updateTestAdministrationUI(){
   const notice = document.getElementById('login-cancellation-notice');
   notice.hidden = available && !canceled;
   notice.textContent = canceled
-    ? 'The scheduled siren test has been canceled. You can still sign in for details. Administrators can sign in to manage testing.'
+    ? 'The scheduled siren test has been canceled. You can still sign in for details.'
     : 'The scheduled test status is temporarily unavailable. You can still sign in; please check the status again before heading out.';
   const admin = Boolean(window.currentUserProfile && window.currentUserIsAdmin);
   document.getElementById('admin-test-button').hidden = !admin;
@@ -39,6 +39,7 @@ function updateTestAdministrationUI(){
 }
 
 function closeVolunteerOverlays(){
+  if(typeof cancelProfileCelebrations === 'function') cancelProfileCelebrations();
   if(typeof closeAppMenu === 'function') closeAppMenu(false);
   if(typeof closeTour === 'function') closeTour();
   if(typeof closeNativeForm === 'function') closeNativeForm({ force:true, refresh:false });

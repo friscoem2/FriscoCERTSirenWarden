@@ -14,6 +14,7 @@ function loadModule(file, dependencies = {}, globals = {}) {
       if (name in dependencies) return dependencies[name];
       if (name === '../lib/username-lookup-limit') return { checkUsernameLookupLimit: () => ({ allowed: true }) };
       if (name === '../lib/admin-auth') return { ADMIN_USERNAME:'Admin' };
+      if (name === '../lib/profile-activity') return {};
       if (name === '../lib/scheduled-testing') return {};
       throw new Error(`Unexpected dependency: ${name}`);
     },

@@ -2,6 +2,7 @@ const { verifyBetterImpactCredentials } = require('../lib/better-impact-auth');
 const { ADMIN_USERNAME, localAdminProfile, resolveSessionProfile, isAdminProfile, checkLocalAdminPassword, checkAdminLoginLimit } = require('../lib/admin-auth');
 const { readTestCancellationSafely } = require('../lib/scheduled-testing');
 const { createSessionToken, makeSessionCookie } = require('../lib/session-token');
+const { recordSuccessfulLogin } = require('../lib/profile-activity');
 
 function getBody(req) {
   if (!req.body) return {};
@@ -32,6 +33,7 @@ module.exports = async function handler(req, res) {
   try {
     let profile;
     let authProvider;
+    let activity = null;
     if (username.toLowerCase() === ADMIN_USERNAME.toLowerCase()) {
       if (!process.env.ADMIN_PASSWORD) return res.status(503).json({ error:'Administrator sign in has not been configured yet.' });
       const limit = checkAdminLoginLimit(req);
@@ -47,7 +49,8 @@ module.exports = async function handler(req, res) {
       if (result.status >= 400) throw new Error(`Better Impact login returned HTTP ${result.status}.`);
       if (!result.authenticated) return res.status(401).json({ error:'Incorrect username or password.' });
       profile = await resolveSessionProfile({ sub:username });
-      if (!profile) return res.status(403).json({ error:'Your Better Impact login was accepted, but no app profile is configured for this username.' });
+      if (!profile) profile = { Username:username,'Public Name':username,Admin:'FALSE',EmailAddress:'' };
+      activity = await recordSuccessfulLogin(profile);
     }
 
     const canonicalUsername = profile.Username || username;
@@ -59,6 +62,7 @@ module.exports = async function handler(req, res) {
       username: canonicalUsername,
       expiresAt: session.expiresAt,
       profile,
+      progress: activity?.firstLogin ? activity.progress : null,
       isAdmin: isAdminProfile(profile),
       cancellation: await readTestCancellationSafely(),
     });

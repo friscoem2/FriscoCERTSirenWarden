@@ -4,7 +4,7 @@
 
 1. In the existing Vercel project's Settings > Environment Variables, add `ADMIN_PASSWORD`. Set its value to the administrator password supplied by your coordinator. Enable it for Production and any Preview environments where this login is needed.
 2. Deploy this updated source, or redeploy after changing the environment variable. Vercel does not apply a new variable to an existing deployment automatically.
-3. Open **Administrator sign in** on the login page. The username is **Admin**; enter the password configured in Vercel.
+3. Use the regular login form. Enter **Admin** as the username and the password configured in Vercel. The login screen does not advertise this account or show a separate administrator sign in option.
 
 The password has no default and is never included in the browser scripts, source archive, cookies or local storage. If the variable is absent, this login is unavailable. The username Admin is reserved, ignoring letter case, and bypasses Better Impact only after this server password check. Sessions use the existing signed, Secure, HttpOnly session cookie and expire after 30 minutes. The local admin endpoint allows ten sign in attempts per IP per 15 minutes within each running server instance. This memory limit is not shared between Vercel instances.
 

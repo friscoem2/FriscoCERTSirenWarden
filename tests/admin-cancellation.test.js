@@ -50,6 +50,7 @@ function loginFixture({ env = { ADMIN_PASSWORD:'test-secret' }, biAuthenticated 
   const tokens = sessions();
   const handler = load('api/login.js', {
     '../lib/admin-auth':roles, '../lib/session-token':tokens,
+    '../lib/profile-activity':{ recordSuccessfulLogin:async () => null },
     '../lib/scheduled-testing':cancellationModule(cancellation,roles),
     '../lib/better-impact-auth':{ verifyBetterImpactCredentials:async () => { biCalls++; return { status:200, authenticated:biAuthenticated }; } },
   }, { process:{ env } });
@@ -236,6 +237,7 @@ test('direct data, form and profile requests are stopped by cancellation before 
       '../lib/admin-auth':{ resolveSessionProfile:async () => member,isLocalAdminSession:() => false },
       '../lib/scheduled-testing':cancellationModule('TRUE'),
       '../lib/google-sheets':{}, '../lib/google-sheets-write':{}, '../lib/member-profile-store':{},
+      '../lib/profile-activity':{},
       '../lib/assignment-status':{}, '../assets/js/siren-schedule':{},
     };
     const handler = load(file,deps);
@@ -252,6 +254,7 @@ test('admin can load the map while testing is canceled, and shared Admin submiss
     '../lib/admin-auth':{ ...adminModule(),resolveSessionProfile:async () => profile },
     '../lib/scheduled-testing':cancellationModule('TRUE'),
     '../lib/google-sheets':{}, '../lib/google-sheets-write':{},
+    '../lib/profile-activity':{},
     '../lib/assignment-status':{ loadAssignmentData:async () => ({ sirenRows:[['ID'],['1']],signupRows:[] }),
       buildSirenAvailability:() => ({ values:[['ID'],['1']] }),buildAssignmentStatus:() => ({ canSignup:true }) },
     '../assets/js/siren-schedule':{},
@@ -370,19 +373,19 @@ test('admins enter the system during cancellation, and logout removes admin cont
   assert.equal(app.ctx.currentUserProfile,null);
 });
 
-test('admin sign in changes labels and password help without storing the password', () => {
+test('admin uses the regular username field with no advertised administrator login option', () => {
   const app = browser();
-  app.ctx.toggleAdminLogin();
-  assert.equal(app.element('login-username').value,'Admin');
-  assert.equal(app.element('login-username').readOnly,true);
-  assert.equal(app.element('password-reset-link').hidden,true);
+  app.element('login-username').value = 'Admin';
   app.ctx.writeLoginStorage('cert_login_attempts:admin',10);
   app.ctx.updateLoginAttempts();
   assert.match(app.element('login-attempts').textContent,/coordinator/);
   assert.doesNotMatch(app.element('login-attempts').textContent,/Better Impact password reset/);
-  app.ctx.toggleAdminLogin();
-  assert.equal(app.element('login-username').readOnly,false);
-  assert.equal(app.element('password-reset-link').hidden,false);
+  assert.doesNotMatch(read('index.html'),/admin-login-toggle|Administrator sign in/);
+  assert.equal(app.ctx.toggleAdminLogin,undefined);
+  app.ctx.rememberLoginUsername('Admin');
+  assert.equal(app.ctx.readLoginStorage('cert_remembered_username'),'');
+  app.ctx.expireLocalSession('Logged out.');
+  assert.equal(app.element('login-username').value,'');
 });
 
 test('save sends only the desired boolean and a stale poll cannot overwrite the saved cancellation', async () => {

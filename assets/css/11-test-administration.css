@@ -9,7 +9,6 @@
 }
 .login-auth-note { color:#475569; font-size:14px; line-height:1.5; margin:0 0 14px; text-align:center; }
 .login-auth-note:empty { display:none; }
-#admin-login-toggle { font-size:14px; min-height:36px; }
 #login-username[readonly] { color:#475569; background:#f1f5f9; }
 #kill-screen { z-index:9999; overflow-y:auto; }
 #kill-screen:focus { outline:none; }

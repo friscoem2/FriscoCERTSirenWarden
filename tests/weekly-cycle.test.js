@@ -143,6 +143,7 @@ function formsApi(time, data) {
     '../lib/admin-auth': { resolveSessionProfile:async () => member, isLocalAdminSession:() => false },
     '../lib/scheduled-testing': { allowScheduledTestAccess:async () => true },
     '../lib/google-sheets': {},
+    '../lib/profile-activity': { beginProfileAction:async () => null, finishProfileAction:async () => null },
     '../lib/google-sheets-write': {
       isWriteConfigurationPresent:() => true,
       appendSheetRow:async (sheet, row) => {
