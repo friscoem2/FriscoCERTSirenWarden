@@ -18,15 +18,6 @@ function startFreshnessTimer(){
       dot.style.background = '#dc2626';
       return;
     }
-    if(state.reportDue){
-      const seconds = Math.max(0, Math.floor((state.reportAssignment.reportDeadlineAt - now) / 1000));
-      const days = Math.floor(seconds / 86400);
-      const hours = Math.floor((seconds % 86400) / 3600);
-      const minutes = Math.floor((seconds % 3600) / 60);
-      label.textContent = `Report due in ${days ? days + 'd ' : ''}${hours}h ${String(minutes).padStart(2, '0')}m`;
-      dot.style.background = '#f59e0b';
-      return;
-    }
     const diff = Math.max(0, Math.floor((getNextWednesdayNoon().getTime() - now) / 1000));
     const days = Math.floor(diff / 86400);
     const hours = Math.floor((diff % 86400) / 3600);
@@ -35,7 +26,7 @@ function startFreshnessTimer(){
     label.textContent = days > 0 ? `Next test in ${days}d ${hours}h ${minutes}m`
       : hours > 0 ? `Next test in ${hours}h ${minutes}m ${seconds}s`
       : `Next test in ${minutes}m ${seconds}s`;
-    dot.style.background = diff > 86400 ? '#10b981' : diff > 3600 ? '#f59e0b' : '#dc2626';
+    dot.style.background = state.reportDue ? '#f59e0b' : diff > 86400 ? '#10b981' : diff > 3600 ? '#f59e0b' : '#dc2626';
   }
   tick();
   freshnessInterval = setInterval(tick, 1000);

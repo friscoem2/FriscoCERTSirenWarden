@@ -425,6 +425,7 @@ function rowsToSirens(rows, availability = {}){
     imageUrl:       r[16] ||'',
     currentSignup:  r[17] ||'',
     reservedTestDate: availability[r[0]]?.testDate || '',
+    adminOnly: availability[r[0]]?.adminOnly === true,
     lastSignupAt: availability[r[0]]?.lastSignupAt || 0,
     assignees: availability[r[0]]?.assignees || [],
   }));

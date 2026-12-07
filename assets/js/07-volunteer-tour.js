@@ -113,7 +113,7 @@ const TOUR_SLIDES = [
       <ol class="tour-timeline">
         <li><span class="tour-time">Noon</span><div><strong>Your test and reporting begin</strong><p>Listen for your siren. Its report button becomes available.</p></div></li>
         <li><span class="tour-time">12:05 PM</span><div><strong>The next signup period opens</strong><p>If your report is complete, you can reserve a siren for the next test. New signups pause between noon and 12:05 PM.</p></div></li>
-        <li><span class="tour-time">Following<br>Wednesday<br>12:05 PM</span><div><strong>Your report window ends</strong><p>A pending report keeps your map focused on that assignment, with a friendly reminder. Submitting it clears that restriction. If the window expires, the old assignment stops blocking your next signup.</p></div></li>
+        <li><span class="tour-time">Same<br>Wednesday</span><div><strong>Your report is due today</strong><p>Please submit your report by the end of the test day. Missed it? Late reports are still welcome on the following days. A pending report keeps your map focused on that assignment until you submit it.</p></div></li>
       </ol>
       <div class="tour-card">
         <span class="tour-eyebrow">Why is the report button gray?</span>
@@ -124,7 +124,7 @@ const TOUR_SLIDES = [
         <button id="tour-report-preview" class="tour-action tour-action-blue" type="button" onclick="tourRequired ? tourNext() : tourGoTo(4)" ${tourTimingSelection === 'before' ? 'disabled' : ''}>${tourTimingSelection === 'before' ? 'Reporting opens in 00:30:00' : 'Report on This Siren'}</button>
         <p id="tour-timing-detail" class="tour-caption">${tourTimingSelection === 'before' ? 'The gray button counts down to noon Central on your assigned Wednesday. At 00:00:00 it becomes Report on This Siren.' : 'The test has started. In this example, the button takes you to the practice report.'}</p>
       </div>
-      <p class="tour-caption">Please report soon after the test while the details are fresh. Finishing before 12:05 PM still means waiting until 12:05 PM for the next signup period.</p>`,
+      <p class="tour-caption">Please report the same day while the details are fresh. If it is late, the reminder beside the next test countdown lets you know your report is still welcome.</p>`,
   },
   {
     title:'Tell us what you noticed',
@@ -162,7 +162,7 @@ const TOUR_SLIDES = [
       <ul class="tour-checklist">
         <li>${tourIcon('check')}<span>Reserve a siren for a Wednesday you can attend.</span></li>
         <li>${tourIcon('check')}<span>Read the access notes and arrive before noon Central.</span></li>
-        <li>${tourIcon('check')}<span>Listen, observe, and submit your report afterward.</span></li>
+        <li>${tourIcon('check')}<span>Listen, observe, and submit your report the same day.</span></li>
       </ul>
       <details class="tour-help"><summary>Need help signing in later?</summary><p>Use your <strong>Better Impact username and password</strong>. On the login screen, <strong>Find Username</strong> searches using your CERT email. The <strong>Better Impact password reset</strong> link helps with a forgotten password.</p><p>Sessions last 30 minutes. If yours expires, sign back in and reopen your assigned siren.</p></details>
       <p class="tour-desc">Questions or account trouble? Email <a href="mailto:sworden@friscotexas.gov">sworden@friscotexas.gov</a>.</p>

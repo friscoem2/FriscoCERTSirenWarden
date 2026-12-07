@@ -69,7 +69,10 @@
     </div>
     <div id="data-source-bar">
       <div class="dot" id="freshness-dot"></div>
-      <span id="freshness-label">Next test in —</span>
+      <div class="freshness-copy">
+        <span id="freshness-label">Next test in -</span>
+        <span id="freshness-report-status" hidden></span>
+      </div>
     </div>
     <div id="coverage-banner">🎧 Audible Range Coverage — View Only</div>
 
@@ -414,6 +417,7 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="assets/js/siren-schedule.js"></script>
+<script src="assets/js/siren-access.js"></script>
 <script src="assets/js/00-config-state-filters.js"></script>
 <script src="assets/js/01-auth-data-loading.js"></script>
 <script src="assets/js/02-map-markers.js"></script>

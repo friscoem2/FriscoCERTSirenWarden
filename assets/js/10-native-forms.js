@@ -181,10 +181,14 @@
       return;
     }
     const siren = findSiren(sirenId, sirenName);
+    if(isAdminOnlySiren(siren) && !window.currentUserIsAdmin){
+      showTransientFormError('Siren 27 is reserved for administrators and is unavailable for volunteer signup.', 'Signup availability');
+      return;
+    }
     const state = currentTestPeriodState();
     if (!state.canSignup || !isSirenAvailableForSignup(siren)) {
       showTransientFormError(state.reportDue
-        ? 'Please submit your pending report before signing up again. The report window closes the following Wednesday at 12:05 PM Central.'
+        ? 'Please submit your pending report before signing up again. Reports are due the day of the test, and late reports are still welcome.'
         : state.hasTestPeriodSignup ? 'You are already signed up for this test period. Only one siren may be reserved per test.'
         : !state.schedule.signupOpen ? 'Signups for the next test open Wednesday at 12:05 PM Central.'
         : 'This siren is already reserved for the selected test. Please choose another siren.', 'Signup availability');
@@ -449,7 +453,7 @@
     const siren = findSiren(sirenId, sirenName);
     if (!canCurrentUserReport(siren)) {
       showTransientFormError(
-        'Reporting opens at noon Central on your assigned Wednesday and closes the following Wednesday at 12:05 PM. Please use the siren with a report due under your account.', 'Report availability'
+        'Reporting opens at noon Central on your assigned Wednesday. Please report the same day; late reports are still welcome while your assignment is active. Please use the siren with a report due under your account.', 'Report availability'
       );
       return;
     }
@@ -461,7 +465,7 @@
     document.getElementById('native-form-scroll').innerHTML = `
       <form class="native-form-inner" data-form-type="report" onsubmit="submitNativeForm(event)" novalidate>
         <div class="native-form-intro">
-          Submit what you observed during the scheduled noon test. Your identity and assigned siren are verified from your active login session.
+          ${currentTestPeriodState().reportLate ? 'Thanks for catching up! Your report is late and still welcome.' : 'Please submit your report by the end of the test day (Central).'} Share what you observed during the scheduled noon test. Your identity and assigned siren are verified from your active login session.
         </div>
         ${summaryCards(siren, { sirenNote: 'Verified as your current assignment' })}
 
@@ -831,7 +835,7 @@
     }
 
     const messages = {
-      signup: ["You're Signed Up!", `Your siren is reserved for ${CertTestPeriod.displayDate(data.testDate)} at noon Central. Reporting will become available when that test starts.`],
+      signup: ["You're Signed Up!", `Your siren is reserved for ${CertTestPeriod.displayDate(data.testDate)} at noon Central. Reporting opens when the test starts. Please submit your report that same day.`],
       report: ['Report Submitted', data.assignmentStatus?.canSignup
         ? 'Thank you for your report. You may now reserve a siren for the next test.'
         : data.assignmentStatus?.activeAssignment && data.assignmentStatus.activeAssignment.testAt > assignmentNow()

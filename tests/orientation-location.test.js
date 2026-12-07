@@ -56,7 +56,9 @@ test('orientation navigation updates progress, bounds steps, and returns focus w
   assert.equal(app.element('tour-step-label').textContent, 'Step 1 of 7');
   app.ctx.tourGoTo(3);
   assert.equal(app.element('tour-progress').attributes['aria-valuenow'], '4');
-  assert.match(app.element('tour-body').innerHTML, /Following<br>Wednesday<br>12:05 PM/);
+  assert.match(app.element('tour-body').innerHTML, /Your report is due today/);
+  assert.match(app.element('tour-body').innerHTML, /Late reports are still welcome/);
+  assert.doesNotMatch(app.element('tour-body').innerHTML, /Following<br>Wednesday|Your report window ends/);
   app.ctx.tourGoTo(6);
   assert.equal(app.element('tour-next').textContent, 'Return to map');
   app.ctx.tourNext();
@@ -141,7 +143,7 @@ function locationApp({ motionPermission } = {}){
   const ui = dom(), watches = [], cleared = [], alerts = [], layers = [], listeners = [], removed = [];
   const mockMap = { setView(position,zoom){ this.position = position; this.zoom = zoom; }, removeLayer(layer){ removed.push(layer); } };
   function layer(){ const item = { addTo(){ layers.push(this); return this; }, setLatLng(){}, setIcon(){}, setRadius(){} }; return item; }
-  const ctx = vm.createContext({ document:ui.document, innerHeight:800, CertTestPeriod:period,
+  const ctx = vm.createContext({ document:ui.document, innerHeight:800, CertTestPeriod:period, CertSirenAccess:require('../assets/js/siren-access'),
     addEventListener(name,fn,capture){ listeners.push({ name,fn,capture }); },
     removeEventListener(name,fn,capture){ removed.push({ name,fn,capture }); },
     location:{ protocol:'https:' }, alert:message => alerts.push(message),

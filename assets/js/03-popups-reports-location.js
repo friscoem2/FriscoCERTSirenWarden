@@ -42,6 +42,7 @@ function buildPopup(siren, color){
   const isMyAssignment = Boolean(assignedId && String(siren.id) === String(assignedId))
     || (typeof canCurrentUserReport === 'function' && canCurrentUserReport(siren));
   const periodState = currentTestPeriodState();
+  const adminOnly = isAdminOnlySiren(siren);
   const needsSU= isSirenAvailableForSignup(siren) && !isMyAssignment;
   const ul     = urgencyLabel(siren);
   const mapsUrl= `https://www.google.com/maps?q=${siren.lat},${siren.lng}`;
@@ -82,7 +83,12 @@ function buildPopup(siren, color){
       </div>
       <hr class="popup-divider">`;
 
-  if(needsSU && ul){
+  if(adminOnly){
+    h+='<div class="popup-report-note">Siren 27 is reserved for administrators. Volunteer signup is unavailable.</div>';
+  }
+  if(adminOnly && !window.currentUserIsAdmin && !isMyAssignment){
+    h+='<div class="assigned-chip"><span>Occupied · Admin access only</span></div>';
+  } else if(needsSU && ul){
     h+=`<div class="popup-section-title">Volunteer Status</div>
         <div class="volunteer-urgency" style="background:${ul.bg};color:${ul.color};">
           <div class="urgency-dot" style="background:${ul.color};"></div>

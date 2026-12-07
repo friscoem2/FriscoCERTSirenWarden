@@ -4,12 +4,13 @@ const {
   verifySessionToken,
   clearSessionCookie,
 } = require('../lib/session-token');
-const { resolveSessionProfile, isLocalAdminSession } = require('../lib/admin-auth');
+const { resolveSessionProfile, isLocalAdminSession, isAdminProfile } = require('../lib/admin-auth');
 const { allowScheduledTestAccess } = require('../lib/scheduled-testing');
 const { fetchWholeSheetByTitle } = require('../lib/google-sheets');
 const { appendSheetRow, isWriteConfigurationPresent } = require('../lib/google-sheets-write');
 const { loadAssignmentData, buildAssignmentStatus, buildSirenAvailability } = require('../lib/assignment-status');
 const testPeriod = require('../assets/js/siren-schedule');
+const { isAdminOnlySiren } = require('../assets/js/siren-access');
 const crypto = require('crypto');
 const { beginProfileAction, finishProfileAction } = require('../lib/profile-activity');
 
@@ -255,7 +256,7 @@ function ensureAssignedToProfile(siren, status) {
       throw new FormValidationError(`Reporting opens at noon Central on ${testPeriod.displayDate(assignment.testDate)}.`, 403);
     }
   }
-  throw new FormValidationError('There is no report due for this siren under your account. Reporting closes the following Wednesday at 12:05 PM Central.', 403);
+  throw new FormValidationError('There is no active report due for this siren under your account. Reports are due the day of the test; late reports are welcome while the assignment is active.', 403);
 }
 
 function validateEmail(value, optional = false) {
@@ -280,6 +281,10 @@ async function submitSignup(body, profile) {
   const now = Date.now();
   const assignmentStatus = buildAssignmentStatus(profile, data, now);
   const siren = await resolveSiren(body.sirenId, data.sirenRows);
+  const admin = isAdminProfile(profile);
+  if (isAdminOnlySiren(siren.id) && !admin) {
+    throw new FormValidationError('Siren 27 is reserved for administrators and is unavailable for volunteer signup.', 403);
+  }
   const name = profileName(profile);
   const email = validateEmail(profileEmail(profile));
   const username = cleanText(profile.Username, 200);
@@ -288,7 +293,7 @@ async function submitSignup(body, profile) {
     throw new FormValidationError(`You are already signed up for the ${testPeriod.displayDate(assignmentStatus.schedule.signupTestDate)} test. Only one siren may be reserved per test period.`, 409);
   }
   if (assignmentStatus.reportDue) {
-    throw new FormValidationError('Please submit your pending siren report before signing up again. This report window closes the following Wednesday at 12:05 PM Central.', 409);
+    throw new FormValidationError('Please submit your pending siren report before signing up again. Reports are due the day of the test, and late reports are still welcome.', 409);
   }
   if (!assignmentStatus.schedule.signupOpen) {
     throw new FormValidationError('The noon test is in progress. Signups for the next test open at 12:05 PM Central.', 409);
@@ -296,7 +301,7 @@ async function submitSignup(body, profile) {
   if (body.testDate && body.testDate !== assignmentStatus.schedule.signupTestDate) {
     throw new FormValidationError('The test period changed while this form was open. Refresh the map and sign up again.', 409);
   }
-  const availability = buildSirenAvailability(data.sirenRows, data.signupRows, now);
+  const availability = buildSirenAvailability(data.sirenRows, data.signupRows, now, { viewerIsAdmin:admin });
   if (availability.values.slice(1).find(row => String(row[0]) === siren.id)?.[8] !== 'Yes') {
     throw new FormValidationError('This siren is already reserved for the selected test. Please choose another siren.', 409);
   }

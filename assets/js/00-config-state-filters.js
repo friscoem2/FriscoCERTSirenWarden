@@ -74,6 +74,7 @@ function currentTestPeriodState(){
     : Boolean(active && active.testDate === schedule.signupTestDate);
   return {
     now, schedule, reportAssignment: report, reportDue: Boolean(report),
+    reportLate: Boolean(report && CertTestPeriod.centralDate(now) > report.testDate),
     activeAssignment: report || (hasSignup ? active : null),
     assignmentLockRequired: hasSignup || Boolean(report),
     hasTestPeriodSignup: hasSignup,
@@ -81,7 +82,12 @@ function currentTestPeriodState(){
   };
 }
 
+function isAdminOnlySiren(siren){
+  return CertSirenAccess.isAdminOnlySiren(siren?.id) || siren?.adminOnly === true;
+}
+
 function isSirenAvailableForSignup(siren){
+  if (isAdminOnlySiren(siren) && !window.currentUserIsAdmin) return false;
   const schedule = CertTestPeriod.schedule(assignmentNow());
   if (Object.prototype.hasOwnProperty.call(siren, 'reservedTestDate')) {
     return siren.reservedTestDate !== schedule.signupTestDate;
@@ -131,16 +137,23 @@ function detectAssignedSirenId(){
 
 function updateReportReminder(){
   const banner = document.getElementById('report-reminder');
-  if (!banner) return;
   const state = currentTestPeriodState();
-  banner.hidden = !state.reportDue || !window.currentUserProfile;
+  const visible = state.reportDue && Boolean(window.currentUserProfile);
+  const reportStatus = document.getElementById('freshness-report-status');
+  if (reportStatus) {
+    reportStatus.hidden = !visible;
+    const text = visible ? (state.reportLate ? 'Report overdue. Still welcome!' : 'Report due today') : '';
+    if (reportStatus.textContent !== text) reportStatus.textContent = text;
+  }
+  if (!banner) return;
+  banner.hidden = !visible;
   if (banner.hidden) return;
   const assignment = state.reportAssignment;
-  const deadline = new Intl.DateTimeFormat('en-US', {
-    timeZone:'America/Chicago', month:'short', day:'numeric',
-  }).format(new Date(assignment.reportDeadlineAt));
-  document.getElementById('report-reminder-text').textContent =
-    `When you have a moment, please report on Siren #${assignment.id} for the ${CertTestPeriod.displayDate(assignment.testDate)} test. You have until ${deadline} at 12:05 PM Central.`;
+  const text = state.reportLate
+    ? `Your report on Siren #${assignment.id} for the ${CertTestPeriod.displayDate(assignment.testDate)} test is overdue. No worries, late reports are still welcome! Please submit yours when you can.`
+    : `Please report on Siren #${assignment.id} for the ${CertTestPeriod.displayDate(assignment.testDate)} test by the end of today (Central). Thank you for sharing what you noticed!`;
+  const reminderText = document.getElementById('report-reminder-text');
+  if (reminderText.textContent !== text) reminderText.textContent = text;
   document.getElementById('report-reminder-button').onclick = () => openReportForm(assignment.id, assignment.friendlyName || '');
 }
 
@@ -218,6 +231,8 @@ function clearAssignedReportMode(){
   lastTestPeriodSignature = '';
   const reminder = document.getElementById('report-reminder');
   if(reminder) reminder.hidden = true;
+  const reportStatus = document.getElementById('freshness-report-status');
+  if(reportStatus){ reportStatus.hidden = true; reportStatus.textContent = ''; }
   activeFilters = { assigned:false, active:true, attention:true, action:true, urgent:true };
   syncFilterRows();
   updateFilterBtnState();

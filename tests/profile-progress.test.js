@@ -249,7 +249,7 @@ test('signup saves between the before and after snapshots and still returns succ
   const calls = [];
   const handler = load('api/forms.js',{
     '../lib/session-token':{ SESSION_COOKIE_NAME:'session',parseCookies:() => ({}),verifySessionToken:() => ({ sub:member.Username }) },
-    '../lib/admin-auth':{ resolveSessionProfile:async () => member,isLocalAdminSession:() => false },
+    '../lib/admin-auth':{ resolveSessionProfile:async () => member,isLocalAdminSession:() => false,isAdminProfile:() => false },
     '../lib/scheduled-testing':{ allowScheduledTestAccess:async () => true },
     '../lib/google-sheets':{},
     '../lib/google-sheets-write':{ isWriteConfigurationPresent:() => true,appendSheetRow:async () => { calls.push('save');return { updatedRows:1 }; } },
@@ -260,6 +260,7 @@ test('signup saves between the before and after snapshots and still returns succ
       buildSirenAvailability:() => ({ values:[['ID'],['1','','','','','','','','Yes']] }),
     },
     '../assets/js/siren-schedule':{},
+    '../assets/js/siren-access':require('../assets/js/siren-access'),
   },{ process:{ env:{ SIREN_SHEET_NAME:'Siren Locations' } } });
   const res = response();
   await handler({ method:'POST',headers:{},body:{ formType:'signup',sirenId:'1' } },res);
@@ -324,6 +325,7 @@ test('report submission captures its own before and after rather than reusing th
       buildAssignmentStatus:() => ({ reportAvailable:true,reportAssignment:{ id:'1',testDate:'2026-12-02' } }),
     },
     '../assets/js/siren-schedule':require('../assets/js/siren-schedule'),
+    '../assets/js/siren-access':require('../assets/js/siren-access'),
   },{ process:{ env:{ SIREN_SHEET_NAME:'Siren Locations' } } });
   const res=response();
   await handler({ method:'POST',headers:{},body:{ formType:'report',sirenId:'1',observationDate:'2026-12-02',heardSiren:'Yes',damageOverall:'No' } },res);

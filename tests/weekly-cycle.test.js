@@ -5,6 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 const period = require('../assets/js/siren-schedule');
+const access = require('../assets/js/siren-access');
+const { isAdminProfile } = require('../lib/admin-auth');
 const assignments = require('../lib/assignment-status');
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -122,6 +124,35 @@ test('siren availability ignores stale sheet formulas and resets reservations by
   assert.equal(reserved.values[1][17], other.EmailAddress);
 });
 
+function restrictedFixture(signups = []) {
+  const data = fixture(signups);
+  const restricted = [...data.sirenRows[1]];
+  restricted[0] = '27';
+  restricted[8] = 'Yes'; // Even an incorrect sheet flag cannot open Siren 27.
+  restricted[17] = '';
+  data.sirenRows.push(restricted);
+  return data;
+}
+
+test('Siren 27 stays unavailable to volunteers before, during and after weekly rollover', () => {
+  const data = restrictedFixture([signup('11/30/2026, 5:00:00 PM', '27', other)]);
+  for(const time of ['2026-12-02T17:59:59Z','2026-12-02T18:00:00Z','2026-12-02T18:04:59Z','2026-12-02T18:05:00Z','2026-12-09T18:05:00Z']) {
+    const normal = assignments.buildSirenAvailability(data.sirenRows, data.signupRows, at(time));
+    assert.equal(normal.values.find(row => row[0] === '27')[8], 'No');
+    assert.equal(normal.availability['27'].adminOnly, true);
+  }
+  const admin = assignments.buildSirenAvailability(data.sirenRows, data.signupRows, at('2026-12-02T18:05:00Z'), { viewerIsAdmin:true });
+  assert.equal(admin.values.find(row => row[0] === '27')[8], 'Yes');
+  assert.equal(data.sirenRows[3][8], 'Yes');
+});
+
+test('administrator permission never overrides an existing Siren 27 reservation', () => {
+  const data = restrictedFixture([signup('12/2/2026, 12:05:00 PM', '27', other)]);
+  const availability = assignments.buildSirenAvailability(data.sirenRows, data.signupRows, at('2026-12-02T18:06:00Z'), { viewerIsAdmin:true });
+  assert.equal(availability.values.find(row => row[0] === '27')[8], 'No');
+  assert.equal(availability.availability['27'].testDate, '2026-12-09');
+});
+
 test('last signup displays the actual submission date and never negative ages for a scheduled test', () => {
   const data = fixture();
   const result = assignments.buildSirenAvailability(data.sirenRows, data.signupRows, at('2026-11-30T23:01:00Z'));
@@ -140,7 +171,7 @@ function formsApi(time, data, user = member) {
   const writes = [];
   const deps = {
     '../lib/session-token': { SESSION_COOKIE_NAME:'session', parseCookies:() => ({}), verifySessionToken:() => ({ sub:member.Username }) },
-    '../lib/admin-auth': { resolveSessionProfile:async () => user, isLocalAdminSession:() => false },
+    '../lib/admin-auth': { resolveSessionProfile:async () => user, isLocalAdminSession:() => false, isAdminProfile },
     '../lib/scheduled-testing': { allowScheduledTestAccess:async () => true },
     '../lib/google-sheets': {},
     '../lib/profile-activity': { beginProfileAction:async () => null, finishProfileAction:async () => null },
@@ -154,6 +185,7 @@ function formsApi(time, data, user = member) {
     },
     '../lib/assignment-status': { ...assignments, loadAssignmentData:async () => structuredClone(data) },
     '../assets/js/siren-schedule':period,
+    '../assets/js/siren-access':access,
     crypto:require('node:crypto'),
   };
   const sandbox = { module:{ exports:{} }, require:name => {
@@ -191,6 +223,31 @@ test('server blocks a duplicate same-period signup and a stale form crossing the
   assert.equal(stale.writes.length, 0);
 });
 
+test('direct Siren 27 signup requests reject volunteers and ignore forged browser admin flags', async () => {
+  for(const user of [member, { ...member, Username:'Admin', Admin:'FALSE' }]) {
+    const app = formsApi('2026-12-02T18:06:00Z', restrictedFixture(), user);
+    const result = await app.submit({ formType:'signup', sirenId:'27', testDate:'2026-12-09', isAdmin:true, Admin:'TRUE', viewerIsAdmin:true, adminOnly:false });
+    assert.equal(result.code, 403);
+    assert.match(result.body.error.message, /reserved for administrators/);
+    assert.equal(app.writes.length, 0);
+    assert.equal((await app.submit({ formType:'signup', sirenId:'2' })).code, 201);
+  }
+});
+
+test('verified personal admins may reserve Siren 27 and still obey duplicate and test time checks', async () => {
+  const admin = { ...member, Admin:'TRUE' };
+  const app = formsApi('2026-12-02T18:06:00Z', restrictedFixture(), admin);
+  assert.equal((await app.submit({ formType:'signup', sirenId:'27', testDate:'2026-12-09' })).code, 201);
+  assert.equal(app.writes[0].row[5], '27');
+  assert.equal(app.writes[0].row[4], member.Username);
+  const occupied = formsApi('2026-12-02T18:06:00Z', restrictedFixture([signup('12/2/2026, 12:05:00 PM','27',other)]), admin);
+  assert.equal((await occupied.submit({ formType:'signup', sirenId:'27' })).code, 409);
+  assert.equal(occupied.writes.length, 0);
+  const noon = formsApi('2026-12-02T18:01:00Z', restrictedFixture(), admin);
+  assert.equal((await noon.submit({ formType:'signup', sirenId:'27' })).code, 409);
+  assert.equal(noon.writes.length, 0);
+});
+
 test('report may be filed for its original test while the same siren is reserved by someone else for next week', async () => {
   const data = fixture([signup(), signup('12/2/2026, 12:05:00 PM', '1', other)]);
   const app = formsApi('2026-12-09T18:04:59Z', data);
@@ -224,7 +281,7 @@ function browser(time, data = fixture()) {
     }
     return elements.get(id);
   };
-  const ctx = vm.createContext({ Date:fakeDate(clock), CertTestPeriod:period, currentUserProfile:member,
+  const ctx = vm.createContext({ Date:fakeDate(clock), CertTestPeriod:period, CertSirenAccess:access, currentUserProfile:member,
     innerHeight:800, addEventListener() {}, requestAnimationFrame:fn => fn(), setTimeout() {},
     document:{ hidden:false, getElementById:element, querySelector:() => null, querySelectorAll:() => [], addEventListener() {}, documentElement:{ style:{ setProperty() {} } }, body:{ style:{} } },
     urgencyLabel:() => null, driveImgSrc:() => '', sirenColor:() => '#6b7280', allSirens:[],
@@ -256,13 +313,68 @@ test('browser greys out report button before noon and activates it at noon witho
   assert.match(open, /popup-btn-report" onclick=/);
   app.ctx.updateReportReminder();
   assert.equal(app.element('report-reminder').hidden, false);
-  assert.match(app.element('report-reminder-text').textContent, /Dec 9 at 12:05 PM Central/);
+  assert.match(app.element('report-reminder-text').textContent, /by the end of today \(Central\)/);
+  assert.doesNotMatch(app.element('report-reminder-text').textContent, /12:05|Dec 9/);
 });
 
 test('report opened the following Wednesday uses the assigned test date, not the new Wednesday date', () => {
   const app = browser('2026-12-09T18:01:00Z');
   app.ctx.openReportForm('1');
   assert.match(app.element('native-form-scroll').innerHTML, /name="observationDate" type="hidden" value="2026-12-02"/);
+});
+
+test('a pending report becomes late at midnight Central in winter and summer, without closing reporting', () => {
+  for (const [before, after, data] of [
+    ['2026-12-03T05:59:59Z', '2026-12-03T06:00:00Z', fixture()],
+    ['2026-07-09T04:59:59Z', '2026-07-09T05:00:00Z', fixture([signup('7/6/2026, 5:00:00 PM')])],
+  ]) {
+    const app = browser(before, data);
+    assert.equal(app.ctx.currentTestPeriodState().reportLate, false);
+    assert.equal(app.element('freshness-report-status').textContent, 'Report due today');
+    app.clock.now = at(after);
+    app.ctx.syncTestPeriodUi();
+    const state = app.ctx.currentTestPeriodState();
+    assert.equal(state.reportLate, true);
+    assert.equal(state.reportDue, true);
+    assert.equal(state.canSignup, false);
+    assert.equal(app.element('freshness-report-status').hidden, false);
+    assert.equal(app.element('freshness-report-status').textContent, 'Report overdue. Still welcome!');
+    assert.match(app.element('report-reminder-text').textContent, /late reports are still welcome/);
+    assert.doesNotMatch(app.ctx.buildPopup(app.siren, '#6b7280'), /popup-btn-report" disabled/);
+    app.ctx.openReportForm('1');
+    assert.match(app.element('native-form-scroll').innerHTML, /Thanks for catching up! Your report is late and still welcome/);
+    app.ctx.markAssignmentReportComplete();
+    assert.equal(app.ctx.currentTestPeriodState().reportLate, false);
+    assert.equal(app.element('freshness-report-status').hidden, true);
+    assert.equal(app.element('report-reminder').hidden, true);
+  }
+});
+
+test('the next test countdown remains visible alongside the report status and clears after expiration', () => {
+  const app = browser('2026-12-03T18:00:00Z');
+  let tick;
+  app.ctx.freshnessInterval = null;
+  app.ctx.clearInterval = () => {};
+  app.ctx.setInterval = callback => { tick = callback; return 1; };
+  vm.runInContext(read('assets/js/05-weather-countdown.js'), app.ctx);
+  app.ctx.startFreshnessTimer();
+  assert.equal(app.element('freshness-label').textContent, 'Next test in 6d 0h 0m');
+  assert.equal(app.element('freshness-report-status').textContent, 'Report overdue. Still welcome!');
+  assert.equal(app.element('freshness-dot').style.background, '#f59e0b');
+  app.clock.now = at('2026-12-09T18:05:00Z');
+  tick();
+  assert.match(app.element('freshness-label').textContent, /^Next test in /);
+  assert.equal(app.element('freshness-report-status').hidden, true);
+  assert.equal(app.element('freshness-report-status').textContent, '');
+});
+
+test('an overdue report is still accepted by the server on a later day', async () => {
+  const app = formsApi('2026-12-04T18:00:00Z', fixture());
+  const result = await app.submit({ formType:'report', sirenId:'1', observationDate:'2026-12-02', heardSiren:'Yes', damageOverall:'No' });
+  assert.equal(result.code, 201);
+  assert.equal(app.writes.length, 1);
+  assert.equal(app.writes[0].row[4], '12/2/2026');
+  assert.equal(result.body.assignmentStatus.reportDue, false);
 });
 
 test('open browser releases expired assignment and removes report reminder at Wednesday 12:05', () => {
@@ -277,6 +389,30 @@ test('open browser releases expired assignment and removes report reminder at We
   assert.equal(app.element('report-reminder').hidden, true);
   assert.equal(app.ctx.isSirenAvailableForSignup(app.siren), true);
   assert.equal(refreshes, 1);
+});
+
+test('Siren 27 never becomes available in an open volunteer browser at rollover or with missing metadata', () => {
+  const app = browser('2026-12-02T18:04:59Z', restrictedFixture());
+  const siren = { ...app.siren, id:'27', signUpNeeded:'Yes', currentSignup:'', reservedTestDate:'' };
+  assert.equal(app.ctx.isSirenAvailableForSignup(siren), false);
+  app.clock.now += 1000;
+  assert.equal(app.ctx.isSirenAvailableForSignup(siren), false);
+  delete siren.reservedTestDate;
+  assert.equal(app.ctx.isSirenAvailableForSignup(siren), false);
+  const popup = app.ctx.buildPopup(siren, '#6b7280');
+  assert.match(popup, /Occupied · Admin access only/);
+  assert.doesNotMatch(popup, /Volunteer for This Siren|Assigned:.*\*\*\*/);
+  app.ctx.openForm('27');
+  assert.match(app.element('native-form-scroll').innerHTML, /reserved for administrators/);
+  app.ctx.currentUserIsAdmin = true;
+  assert.equal(app.ctx.isSirenAvailableForSignup(siren), true);
+  siren.reservedTestDate = '2026-12-09';
+  assert.equal(app.ctx.isSirenAvailableForSignup(siren), false);
+});
+
+test('the shared restriction recognizes numeric and padded IDs without affecting neighboring sirens', () => {
+  for(const id of [27,'27',' 27 ','027']) assert.equal(access.isAdminOnlySiren(id), true);
+  for(const id of [null,'',26,28,'127','27a']) assert.equal(access.isAdminOnlySiren(id), false);
 });
 
 test('siren API returns availability and assignment status from the same weekly snapshot', async () => {
@@ -304,6 +440,7 @@ test('siren API returns availability and assignment status from the same weekly 
 test('all browser scripts compile together in their actual HTML order', () => {
   const files = [...read('index.html').matchAll(/<script src="(assets\/js\/[^\"]+)"/g)].map(match => match[1]);
   assert.ok(files.indexOf('assets/js/siren-schedule.js') < files.indexOf('assets/js/00-config-state-filters.js'));
+  assert.ok(files.indexOf('assets/js/siren-access.js') < files.indexOf('assets/js/00-config-state-filters.js'));
   new vm.Script(files.map(read).join('\n;\n'));
 });
 
@@ -400,7 +537,7 @@ test('popup dates are consistent, status is in the header, and countdown ticks w
 
 test('siren API supplies assignee identities only after verifying an administrator role',async () => {
   for(const isAdmin of [false,true]){
-    const now=at('2026-12-02T18:06:00Z'),data=fixture([signup(),signup('12/2/2026, 12:05:00 PM','1',other)]);
+    const now=at('2026-12-02T18:06:00Z'),data=restrictedFixture([signup(),signup('12/2/2026, 12:05:00 PM','1',other)]);
     const deps={
       '../lib/session-token':{ SESSION_COOKIE_NAME:'session',parseCookies:() => ({}),verifySessionToken:() => ({ sub:member.Username }) },
       '../lib/google-sheets':{},
@@ -414,6 +551,8 @@ test('siren API supplies assignee identities only after verifying an administrat
     await ctx.module.exports({ method:'GET',headers:{},query:{ resource:'sirens' } },res);
     assert.equal(res.code,200);
     assert.equal(Boolean(res.body.availability['1'].assignees),isAdmin);
+    assert.equal(res.body.values.find(row => row[0] === '27')[8], isAdmin ? 'Yes' : 'No');
+    assert.equal(res.body.availability['27'].adminOnly, true);
     if(isAdmin) assert.equal(res.body.availability['1'].assignees[0].username,other.Username);
   }
 });

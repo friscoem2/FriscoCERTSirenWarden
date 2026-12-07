@@ -240,6 +240,7 @@ test('direct data, form and profile requests are stopped by cancellation before 
       '../lib/profile-avatar':{}, '../assets/js/profile-avatars':{},
       '../lib/profile-activity':{},
       '../lib/assignment-status':{}, '../assets/js/siren-schedule':{},
+      '../assets/js/siren-access':require('../assets/js/siren-access'),
     };
     const handler = load(file,deps);
     const res = response();
@@ -259,6 +260,7 @@ test('admin can load the map while testing is canceled, and shared Admin submiss
     '../lib/assignment-status':{ loadAssignmentData:async () => ({ sirenRows:[['ID'],['1']],signupRows:[] }),
       buildSirenAvailability:() => ({ values:[['ID'],['1']] }),buildAssignmentStatus:() => ({ canSignup:true }) },
     '../assets/js/siren-schedule':{},
+    '../assets/js/siren-access':require('../assets/js/siren-access'),
   };
   const res = response();
   await load('api/data.js',deps)({ method:'GET',headers:{},query:{ resource:'sirens' } },res);

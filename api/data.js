@@ -54,7 +54,7 @@ module.exports = async function handler(req, res) {
       const data = await loadAssignmentData();
       const now = Date.now();
       return res.status(200).json({
-        ...buildSirenAvailability(data.sirenRows, data.signupRows, now, { includeAssignees:isAdminProfile(profile),reportRows:data.reportRows }),
+        ...buildSirenAvailability(data.sirenRows, data.signupRows, now, { viewerIsAdmin:isAdminProfile(profile),includeAssignees:isAdminProfile(profile),reportRows:data.reportRows }),
         assignmentStatus: buildAssignmentStatus(profile, data, now),
       });
     }
